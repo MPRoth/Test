@@ -103,6 +103,8 @@ static uint8_t frames, blink;
 static uint16_t seconds;
 static uint8_t keys, prev_keys, pressed, rep_timer;
 static uint8_t last_case[3] = {255, 255, 255};
+static uint8_t case_buf[CASE_SIZE];
+static uint8_t case_no;
 static char text[128];
 static uint8_t tlen;
 
@@ -185,7 +187,8 @@ static void t_add(const char *s) {
 static void t_num(uint8_t v) {
     char b[4];
     uint8_t k = 0;
-    if (v >= 10) b[k++] = '0' + v / 10;
+    if (v >= 100) b[k++] = '0' + v / 100;
+    if (v >= 10) b[k++] = '0' + (v / 10) % 10;
     b[k++] = '0' + v % 10;
     b[k] = 0;
     t_add(b);
@@ -256,7 +259,18 @@ static void load_case(void) {
     uint8_t pool[12];
     do { idx = rand() % CASES_PER_LEVEL; } while (idx == last_case[level]);
     last_case[level] = idx;
-    const uint8_t *d = case_data[level][idx];
+    case_no = idx + 1;
+    /* Fall aus seiner ROM-Bank in den Arbeitsspeicher kopieren */
+    {
+        uint8_t save = CURRENT_BANK;
+        const uint8_t *src;
+        if (level == 0)      { SWITCH_ROM(BANK(case_lvl0)); src = case_lvl0[idx]; }
+        else if (level == 1) { SWITCH_ROM(BANK(case_lvl1)); src = case_lvl1[idx]; }
+        else                 { SWITCH_ROM(BANK(case_lvl2)); src = case_lvl2[idx]; }
+        for (i = 0; i < CASE_SIZE; i++) case_buf[i] = src[i];
+        SWITCH_ROM(save);
+    }
+    const uint8_t *d = case_buf;
     n = d[0];
     sym = rand() & 7;
     for (i = 0; i < n * n; i++) {
@@ -578,7 +592,10 @@ static void draw_pause_sel(void) {
 static void open_pause(void) {
     char t[6];
     win_open();
-    print_win(1, 1, "PAUSE");
+    t_clear();
+    t_add("FALL ");
+    t_num(case_no);
+    print_win(1, 1, text);
     fmt_time(t);
     print_win(10, 1, "ZEIT");
     print_win(15, 1, t);
@@ -623,7 +640,11 @@ static void open_wrong(void) {
 static void show_win(void) {
     char t[6];
     win_open();
-    print_win(1, 1, "FALL GELOEST!");
+    t_clear();
+    t_add("FALL ");
+    t_num(case_no);
+    t_add(" GELOEST!");
+    print_win(1, 1, text);
     VBK_REG = VBK_ATTRIBUTES;
     fill_win_rect(0, 1, 20, 1, PAL_HI);
     VBK_REG = VBK_TILES;

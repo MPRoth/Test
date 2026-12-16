@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Erzeugt Kriminalfaelle fuer KRIMI-RASTER und schreibt src/cases.c.
+"""Erzeugt Kriminalfaelle fuer KRIMI-RASTER und schreibt src/cases0.c .. cases2.c
+(eine Datei und ROM-Bank pro Schwierigkeitsstufe).
 
 Regeln:
   * n x n Raster, durch Waende in Raeume geteilt.
@@ -20,7 +21,7 @@ Datenformat pro Fall (CASE_SIZE Bytes):
 import random
 import sys
 
-CASES_PER_LEVEL = 40
+CASES_PER_LEVEL = 150
 SEED = 4711
 CASE_SIZE = 68
 
@@ -267,22 +268,31 @@ def encode(case):
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else "src/cases.c"
+    outdir = sys.argv[1] if len(sys.argv) > 1 else "src"
     rng = random.Random(SEED)
-    lines = ["/* Automatisch erzeugt von tools/gen_cases.py - nicht von Hand aendern */",
-             '#include "cases.h"', "",
-             "const uint8_t case_data[3][CASES_PER_LEVEL][CASE_SIZE] = {"]
     for lvl, name in enumerate(("leicht", "mittel", "schwer")):
-        lines.append("  { /* %s */" % name)
-        for k in range(CASES_PER_LEVEL):
+        seen = set()
+        rows = []
+        while len(rows) < CASES_PER_LEVEL:
             case = make_case(rng, lvl)
-            nclues = sum(len(c) for c in case[5])
-            print("%s %2d: %d Hinweise" % (name, k + 1, nclues), file=sys.stderr)
-            lines.append("    { " + ",".join(str(v) for v in encode(case)) + " },")
-        lines.append("  },")
-    lines.append("};")
-    with open(out, "w") as f:
-        f.write("\n".join(lines) + "\n")
+            data = encode(case)
+            key = tuple(data)
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append("  { " + ",".join(str(v) for v in data) + " },")
+            print("%s %3d: %d Hinweise" % (name, len(rows), sum(len(c) for c in case[5])),
+                  file=sys.stderr)
+        lines = ["/* Automatisch erzeugt von tools/gen_cases.py - nicht von Hand aendern */",
+                 "/* Stufe: %s */" % name,
+                 "#pragma bank 255",
+                 "#include <gbdk/platform.h>",
+                 '#include "cases.h"', "",
+                 "BANKREF(case_lvl%d)" % lvl,
+                 "const uint8_t case_lvl%d[CASES_PER_LEVEL][CASE_SIZE] = {" % lvl]
+        lines += rows + ["};"]
+        with open("%s/cases%d.c" % (outdir, lvl), "w") as f:
+            f.write("\n".join(lines) + "\n")
 
 
 if __name__ == "__main__":

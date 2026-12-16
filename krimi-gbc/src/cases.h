@@ -2,7 +2,7 @@
 #define CASES_H
 #include <stdint.h>
 
-#define CASES_PER_LEVEL 40
+#define CASES_PER_LEVEL 150
 #define CASE_SIZE 68
 
 /* Objekte */
@@ -27,6 +27,13 @@
 #define C_WITH    8
 #define C_FLOOR   9
 
-extern const uint8_t case_data[3][CASES_PER_LEVEL][CASE_SIZE];
+#include <gbdk/platform.h>
+
+BANKREF_EXTERN(case_lvl0)
+BANKREF_EXTERN(case_lvl1)
+BANKREF_EXTERN(case_lvl2)
+extern const uint8_t case_lvl0[CASES_PER_LEVEL][CASE_SIZE];
+extern const uint8_t case_lvl1[CASES_PER_LEVEL][CASE_SIZE];
+extern const uint8_t case_lvl2[CASES_PER_LEVEL][CASE_SIZE];
 
 #endif

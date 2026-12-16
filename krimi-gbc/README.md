@@ -33,7 +33,7 @@ Person. Sind alle Personen gesetzt, prüft das Spiel die Lösung. Ist sie richti
 
 ## Fälle
 
-- 3 Stufen mit je 40 Fällen: **Leicht** (5×5), **Mittel** (6×6), **Schwer** (6×6, mehr indirekte
+- 3 Stufen mit je 150 Fällen (insgesamt 450): **Leicht** (5×5), **Mittel** (6×6), **Schwer** (6×6, mehr indirekte
   Hinweise wie „nicht im…“, „neben…“, „im selben Raum wie…“).
 - Jeder Fall hat **genau eine Lösung**. Das prüft ein Löser in `tools/gen_cases.py` beim Erzeugen.
 - Beim Start wird jeder Fall zufällig gedreht oder gespiegelt, die Raumnamen und die Namen der
@@ -48,7 +48,10 @@ curl -L https://github.com/gbdk-2020/gbdk-2020/releases/download/4.3.0/gbdk-linu
 make GBDK_HOME=../gbdk
 ```
 
-- `tools/gen_cases.py` erzeugt die Fälle (Grundriss, Gegenstände, Lösung, Hinweise) nach `src/cases.c`.
+- `tools/gen_cases.py` erzeugt die Fälle (Grundriss, Gegenstände, Lösung, Hinweise) nach
+  `src/cases0.c` bis `src/cases2.c`. Jede Stufe liegt in einer eigenen ROM-Bank (MBC5, 64 KB).
 - `tools/gen_tiles.py` erzeugt Schrift, Raum- und Möbelkacheln sowie die Figuren nach `src/tiles.c`.
+
+Die Fallnummer steht im Pausenmenü und beim Lösen.
 
 Die ROM läuft nur auf dem Game Boy Color (oder in einem Emulator im GBC-Modus).

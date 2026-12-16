@@ -5,18 +5,19 @@ LCC = $(GBDK_HOME)/bin/lcc
 PYTHON ?= python3
 
 ROM = build/krimi.gbc
-SRC = src/main.c src/tiles.c src/cases.c
+SRC = src/main.c src/tiles.c src/cases0.c src/cases1.c src/cases2.c
 
-# -Wm-yc: nur Game Boy Color, -Wm-yn: Titel im Header
-LCCFLAGS = -Wa-l -Wl-m -Wm-yC -Wm-yn"KRIMI" -Wm-yt0x00
+# -Wm-yC: nur Game Boy Color, -Wm-yn: Titel im Header
+# MBC5 (-Wl-yt0x19), Bankanzahl automatisch, Faelle per -autobank in eigene Baenke
+LCCFLAGS = -Wa-l -Wl-m -Wm-yC -Wm-yn"KRIMI" -Wl-yt0x19 -Wl-yoA -autobank
 
 all: $(ROM)
 
 src/tiles.c src/tiles.h: tools/gen_tiles.py
 	$(PYTHON) tools/gen_tiles.py src/tiles.c src/tiles.h
 
-src/cases.c: tools/gen_cases.py
-	$(PYTHON) tools/gen_cases.py src/cases.c
+src/cases0.c src/cases1.c src/cases2.c: tools/gen_cases.py
+	$(PYTHON) tools/gen_cases.py src
 
 $(ROM): $(SRC) src/tiles.h src/cases.h
 	@mkdir -p build
