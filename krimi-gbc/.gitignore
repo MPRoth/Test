@@ -1,0 +1,7 @@
+build/*
+!build/krimi.gbc
+*.o
+*.lst
+*.asm
+*.sym
+*.rel
