@@ -27,7 +27,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
-use cases::{CASES, CASES_PER_LEVEL};
+use cases::{CASES, CASES_PER_LEVEL, MAX_ID};
 use gfx_ids::*;
 use texts::*;
 
@@ -51,6 +51,8 @@ static FONT: Font = include_font!("gfx/font/ark-pixel-10px-proportional-latin.tt
 
 /// Ein Kriminalfall (erzeugt von tools/gen_cases.py).
 pub struct Case {
+    /// feste Fallnummer, unter der der Fortschritt gespeichert wird
+    pub id: u16,
     pub n: u8,
     /// Raum (Bits 0-2) | Gegenstand << 3, zeilenweise
     pub cells: [u8; 36],
@@ -97,11 +99,37 @@ const RED: u8 = 5;
 const GREEN: u8 = 6;
 
 const SAVE_MAGIC: [u8; 32] = *b"krimi-raster-gba-save-v1________";
-const SAVE_BYTES: usize = CASES_PER_LEVEL.div_ceil(8);
+const SAVE_MARKER: u32 = 0x4B52_4932; // "KRI2"
+const SAVE_WORDS: usize = MAX_ID.div_ceil(32);
 
+/// Speicherstand: ein Bit je fester Fallnummer (id), so bleibt der Fortschritt erhalten,
+/// wenn Faelle hinzukommen.
 #[derive(Clone, Serialize, Deserialize)]
 struct SaveData {
-    solved: [[u8; SAVE_BYTES]; 3],
+    marker: u32,
+    solved: [Vec<u32>; 3],
+}
+
+/// Alter Speicherstand (100 Faelle je Stufe, ein Bit je Listenplatz = id).
+#[derive(Clone, Serialize, Deserialize)]
+struct SaveDataV1 {
+    solved: [[u8; 13]; 3],
+}
+
+fn load_progress(save: &mut SaveSlotManager) -> Option<[Vec<u32>; 3]> {
+    if let Ok(d) = save.read::<SaveData>(0) {
+        if d.marker == SAVE_MARKER {
+            return Some(d.solved);
+        }
+    }
+    let old = save.read::<SaveDataV1>(0).ok()?;
+    let mut solved = [Vec::new(), Vec::new(), Vec::new()];
+    for (lvl, bytes) in old.solved.iter().enumerate() {
+        solved[lvl] = (0..SAVE_WORDS)
+            .map(|w| (0..4).map(|b| (*bytes.get(w * 4 + b).unwrap_or(&0) as u32) << (8 * b)).fold(0, |a, v| a | v))
+            .collect();
+    }
+    Some(solved)
 }
 
 // ------------------------------------------------------------------ Text auf dem Hintergrund
@@ -260,7 +288,7 @@ struct Game {
     sel: usize,
     menu_sel: i32,
     accuse_sel: usize,
-    solved: [[u8; SAVE_BYTES]; 3],
+    solved: [Vec<u32>; 3],
     hints: u32,
     errors: u32,
     redraw: bool,
@@ -286,7 +314,7 @@ impl Game {
             sel: 0,
             menu_sel: 0,
             accuse_sel: 0,
-            solved: [[0; SAVE_BYTES]; 3],
+            solved: [alloc::vec![0; SAVE_WORDS], alloc::vec![0; SAVE_WORDS], alloc::vec![0; SAVE_WORDS]],
             hints: 0,
             errors: 0,
             redraw: true,
@@ -311,7 +339,8 @@ impl Game {
         matches!(self.obj(i), NONE | CHAIR | BED | CARPET)
     }
     fn is_solved(&self, lvl: usize, idx: usize) -> bool {
-        self.solved[lvl][idx / 8] >> (idx % 8) & 1 == 1
+        let id = CASES[lvl][idx].id as usize;
+        self.solved[lvl].get(id / 32).is_some_and(|w| w >> (id % 32) & 1 == 1)
     }
     fn solved_count(&self, lvl: usize) -> usize {
         (0..CASES_PER_LEVEL).filter(|&i| self.is_solved(lvl, i)).count()
@@ -472,7 +501,12 @@ impl Game {
     }
 
     fn mark_solved(&mut self) {
-        self.solved[self.level][self.case_idx / 8] |= 1 << (self.case_idx % 8);
+        let id = self.case.id as usize;
+        let words = &mut self.solved[self.level];
+        if words.len() <= id / 32 {
+            words.resize(id / 32 + 1, 0);
+        }
+        words[id / 32] |= 1 << (id % 32);
     }
 
     // -------------------------------------------------------------- Zeichnen: Raster
@@ -622,8 +656,8 @@ fn main(mut gba: agb::Gba) -> ! {
 
     let mut save: Option<SaveSlotManager> = gba.save.init_sram(1, SAVE_MAGIC).ok();
     let mut game = Game::new();
-    if let Some(d) = save.as_mut().and_then(|s| s.read::<SaveData>(0).ok()) {
-        game.solved = d.solved;
+    if let Some(p) = save.as_mut().and_then(load_progress) {
+        game.solved = p;
     }
 
     let mut text_bg = RegularBackground::new(Priority::P0, RegularBackgroundSize::Background32x32, TileFormat::FourBpp);
@@ -972,7 +1006,7 @@ fn main(mut gba: agb::Gba) -> ! {
                     if game.accuse_sel == game.case.murderer as usize {
                         game.mark_solved();
                         if let Some(s) = save.as_mut() {
-                            let _ = s.write(0, &SaveData { solved: game.solved }, &());
+                            let _ = s.write(0, &SaveData { marker: SAVE_MARKER, solved: game.solved.clone() }, &());
                         }
                         game.mode = Mode::Solved;
                         snd_win();

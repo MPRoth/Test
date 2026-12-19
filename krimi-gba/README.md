@@ -38,12 +38,14 @@ Sind alle gesetzt und richtig, wählst du mit L/R den Täter und klagst ihn mit 
 
 ## Fälle und Fortschritt
 
-- 3 Stufen mit je **100 Fällen**: **Leicht** (5×5), **Mittel** (6×6), **Schwer** (6×6, mehr indirekte Hinweise).
-- Nach der Wahl der Stufe erscheinen die Fälle als **Kacheln 1 bis 100** (zwei Seiten, L/R blättert).
+- 3 Stufen mit je **300 Fällen** (insgesamt 900): **Leicht** (5×5), **Mittel** (6×6), **Schwer** (6×6, mehr indirekte Hinweise).
+- Nach der Wahl der Stufe erscheinen die Fälle als **Kacheln 1 bis 300** (sechs Seiten zu je 50, L/R blättert).
   Gelöste Fälle sind grün mit **Haken**; der Cursor steht automatisch auf dem **ersten noch ungelösten** Fall.
 - Die Fälle sind innerhalb einer Stufe **aufsteigend nach Schwierigkeit** sortiert. Nach einem gelösten
   Fall geht es mit „A: nächster Fall“ beim nächsten ungelösten weiter.
 - Der Fortschritt wird im **Speicher (SRAM)** des Moduls bzw. vom Pocket-Core auf der SD-Karte gesichert.
+  Jeder Fall hat eine feste Nummer (`id`), unter der „gelöst“ gespeichert wird. Kommen neue Fälle hinzu,
+  bleibt der Fortschritt erhalten; ein Spielstand der Fassung mit 100 Fällen wird automatisch übernommen.
 - Jeder Fall hat **genau eine Lösung**. Das prüft der Generator und zusätzlich ein unabhängiger Prüfer
   (`tools/verify_cases.py`).
 
@@ -67,7 +69,8 @@ Das passende Rust-Nightly (mit `rust-src`) wird durch `rust-toolchain.toml` auto
 
 - `src/main.rs` – Bildschirme, Spiellogik, Zeichnen, Speichern, Ton
 - `src/texts.rs` – Namen, Räume, Hinweistexte, Regeln
-- `src/cases.rs` – erzeugte Fälle (`tools/gen_cases.py`)
+- `src/cases.rs` – erzeugte Fälle (`tools/gen_cases.py`; vorhandene Fälle bleiben beim Neuerzeugen erhalten,
+  es werden nur fehlende ergänzt – für mehr Fälle `CASES_PER_LEVEL` erhöhen)
 - `src/gfx_ids.rs`, `gfx/` – erzeugte Grafiken (`tools/gen_gfx.py`)
 
 Schrift: *Ark Pixel* von TakWolf, SIL Open Font License 1.1 (`gfx/font/OFL.txt`).

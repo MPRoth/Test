@@ -12,10 +12,11 @@ Jeder Fall hat genau eine Loesung. Innerhalb einer Stufe sind die Faelle nach Sc
 aufsteigend sortiert.
 """
 import random
+import re
 import sys
 from multiprocessing import Pool
 
-CASES_PER_LEVEL = 100
+CASES_PER_LEVEL = 300
 SEED = 1887
 
 NONE, CHAIR, BED, CARPET, PLANT, TABLE, SHELF, TV = range(8)
@@ -230,12 +231,20 @@ def make_case(rng, lvl):
             continue
         if lvl == 1 and direct > 3:
             continue
-        nodes = b.solve(clues, limit=99)[1]
         rtypes = rng.sample(range(NROOMTYPES), nrooms)
         names = rng.sample(range(NNAMES), n)
-        score = nodes + 25 * sum(len(c) for c in clues) + (200 if lvl and direct == 0 else 0)
-        return dict(n=n, room=room, obj=obj, win=win, pos=pos, murderer=murderer,
-                    clues=clues, rtypes=rtypes, names=names, score=score)
+        c = dict(n=n, room=room, obj=obj, win=win, pos=pos, murderer=murderer,
+                 clues=clues, rtypes=rtypes, names=names)
+        c['score'] = case_score(c, lvl)
+        return c
+
+
+def case_score(c, lvl):
+    """Schwierigkeit: Suchaufwand des Loesers plus Anzahl Hinweise."""
+    b = Board(c['n'], c['room'], c['obj'], c['win'])
+    nodes = b.solve(c['clues'], limit=99)[1]
+    direct = sum(1 for cl in c['clues'] for t, _ in cl if t == C_ROOM)
+    return nodes + 25 * sum(len(x) for x in c['clues']) + (200 if lvl and direct == 0 else 0)
 
 
 def work(args):
@@ -252,40 +261,86 @@ def rust_case(c):
         cl += [(C_NONE, 0)] * (3 - len(cl))
         clues.append("[" + ",".join("(%d,%d)" % x for x in cl) + "]")
     pad = lambda v, k: list(v) + [0] * (k - len(v))
-    return ("Case{n:%d,cells:%s,win:%s,rooms:%s,names:%s,sol:%s,murderer:%d,clues:[%s]}" % (
-        n, pad(cells, 36), c['win'], pad(c['rtypes'], 5), pad(c['names'], 6),
+    return ("Case{id:%d,n:%d,cells:%s,win:%s,rooms:%s,names:%s,sol:%s,murderer:%d,clues:[%s]}" % (
+        c['id'], n, pad(cells, 36), c['win'], pad(c['rtypes'], 5), pad(c['names'], 6),
         pad(c['pos'], 6), c['murderer'], ",".join(clues))).replace(" ", "")
+
+
+CASE_RE = re.compile(r'Case\{(?:id:(\d+),)?n:(\d+),cells:\[([^\]]*)\],win:\[([^\]]*)\],rooms:\[([^\]]*)\],'
+                     r'names:\[([^\]]*)\],sol:\[([^\]]*)\],murderer:(\d+),clues:\[(.*?)\]\}')
+
+
+def read_existing(path):
+    """Liest vorhandene Faelle. Sie bleiben erhalten und behalten ihre feste Nummer (id),
+    unter der der Fortschritt gespeichert wird. Faelle ohne id bekommen ihren Listenplatz."""
+    try:
+        src = open(path).read()
+    except FileNotFoundError:
+        return [[], [], []]
+    levels = [[], [], []]
+    body = src.split('pub static CASES')[1]
+    for lvl, block in enumerate(body.split('\n    [\n')[1:4]):
+        for k, m in enumerate(CASE_RE.finditer(block)):
+            L = lambda g: [int(v) for v in g.split(',')]
+            n = int(m.group(2))
+            cells = L(m.group(3))[:n * n]
+            groups = re.findall(r'\[([^\[\]]*)\]', m.group(9))[:n]
+            clues = [[(int(a), int(b)) for a, b in re.findall(r'\((\d+),(\d+)\)', g) if int(a)] for g in groups]
+            room = [v & 7 for v in cells]
+            c = dict(id=int(m.group(1)) if m.group(1) else k, n=n, room=room, obj=[v >> 3 for v in cells],
+                     win=L(m.group(4)), rtypes=L(m.group(5))[:max(room) + 1], names=L(m.group(6))[:n],
+                     pos=L(m.group(7))[:n], murderer=int(m.group(8)), clues=clues)
+            c['score'] = case_score(c, lvl)
+            levels[lvl].append(c)
+    return levels
+
+
+def key_of(c):
+    return (tuple(c['room']), tuple(c['obj']), tuple(c['pos']))
 
 
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else "src/cases.rs"
-    master = random.Random(SEED)
+    existing = read_existing(out)
     lines = ["// Automatisch erzeugt von tools/gen_cases.py - nicht von Hand aendern",
+             "// id = feste Fallnummer fuer den Speicherstand; die Liste ist nach Schwierigkeit sortiert.",
              "use crate::Case;", "",
              "pub const CASES_PER_LEVEL: usize = %d;" % CASES_PER_LEVEL, "",
              "pub static CASES: [[Case; CASES_PER_LEVEL]; 3] = ["]
+    max_id = 0
     with Pool() as pool:
         for lvl in range(3):
-            seeds = [(lvl, master.getrandbits(48)) for _ in range(CASES_PER_LEVEL * 2)]
-            got, seen = [], set()
-            for c in pool.imap(work, seeds):
-                key = (tuple(c['room']), tuple(c['obj']), tuple(c['pos']))
-                if key not in seen:
-                    seen.add(key)
-                    got.append(c)
-                if len(got) >= CASES_PER_LEVEL * 3 // 2:
-                    break
-            # gleichmaessig ueber die Schwierigkeit auswaehlen, dann aufsteigend sortieren
-            got.sort(key=lambda c: c['score'])
-            step = len(got) / CASES_PER_LEVEL
-            sel = [got[int(k * step)] for k in range(CASES_PER_LEVEL)]
-            print("Stufe %d: %d Faelle, Hinweise %.1f im Schnitt" % (
-                lvl, len(sel), sum(sum(len(x) for x in c['clues']) for c in sel) / len(sel)),
+            old = existing[lvl][:CASES_PER_LEVEL]
+            need = CASES_PER_LEVEL - len(old)
+            seen = {key_of(c) for c in old}
+            new = []
+            if need > 0:
+                master = random.Random(SEED * 1000 + lvl * 100 + len(old))
+                seeds = [(lvl, master.getrandbits(48)) for _ in range(need * 3)]
+                for c in pool.imap(work, seeds):
+                    if key_of(c) not in seen:
+                        seen.add(key_of(c))
+                        new.append(c)
+                    if len(new) >= need * 3 // 2:
+                        break
+                # gleichmaessig ueber die Schwierigkeit auswaehlen
+                new.sort(key=lambda c: c['score'])
+                step = len(new) / need
+                new = [new[int(k * step)] for k in range(need)]
+                next_id = max([c['id'] for c in old], default=-1) + 1
+                for k, c in enumerate(new):
+                    c['id'] = next_id + k
+            sel = sorted(old + new, key=lambda c: (c['score'], c['id']))
+            max_id = max(max_id, max(c['id'] for c in sel))
+            print("Stufe %d: %d Faelle (%d neu), Hinweise %.1f im Schnitt" % (
+                lvl, len(sel), len(new), sum(sum(len(x) for x in c['clues']) for c in sel) / len(sel)),
                 file=sys.stderr)
             lines.append("    [")
             lines += ["        " + rust_case(c) + "," for c in sel]
             lines.append("    ],")
     lines.append("];")
+    lines.insert(5, "/// Groesste feste Fallnummer + 1 (Groesse des Speicherstands)")
+    lines.insert(6, "pub const MAX_ID: usize = %d;" % (max_id + 1))
     with open(out, "w") as f:
         f.write("\n".join(lines) + "\n")
 

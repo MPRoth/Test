@@ -3,7 +3,7 @@
 keine Hinweise des Opfers auf andere Personen und keine Hinweise, die das Opfer nennen."""
 import re, itertools, os
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'cases.rs')).read()
-pat = re.compile(r'Case\{n:(\d+),cells:\[([^\]]*)\],win:\[([^\]]*)\],rooms:\[([^\]]*)\],names:\[([^\]]*)\],sol:\[([^\]]*)\],murderer:(\d+),clues:\[(.*?)\]\}')
+pat = re.compile(r'Case\{(?:id:\d+,)?n:(\d+),cells:\[([^\]]*)\],win:\[([^\]]*)\],rooms:\[([^\]]*)\],names:\[([^\]]*)\],sol:\[([^\]]*)\],murderer:(\d+),clues:\[(.*?)\]\}')
 L = lambda s: [int(v) for v in s.split(',')]
 bad = 0; total = 0
 for m in pat.finditer(src):
