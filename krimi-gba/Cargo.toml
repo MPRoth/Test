@@ -1,0 +1,21 @@
+[package]
+name = "krimi"
+version = "0.1.0"
+edition = "2024"
+description = "KRIMI-RASTER: Logik-Krimi fuer den Game Boy Advance / Analog Pocket"
+
+[dependencies]
+agb = "0.25.0"
+serde = { version = "1", default-features = false, features = ["derive", "alloc"] }
+
+[profile.dev]
+opt-level = 3
+debug = true
+
+[profile.dev.build-override]
+opt-level = 3
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+debug = true

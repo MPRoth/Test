@@ -1,0 +1,4 @@
+target/
+build/*
+!build/krimi.gba
+__pycache__/
