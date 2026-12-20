@@ -152,6 +152,52 @@ WEIGHTS = {  # Typ: (leicht, mittel, schwer)
 MAX_CLUES = (2, 2, 2)
 
 
+def complete_clues(rng, b, cands, clues, lvl):
+    """Ergaenzt Hinweise (hoechstens MAX_CLUES je Person), bis die Loesung eindeutig ist,
+    und entfernt danach ueberfluessige. Das Opfer bekommt keine Hinweise (cands leer)."""
+    n = b.n
+    w = lambda cl: WEIGHTS[cl[0]][lvl]
+    ok = False
+    for _ in range(n * MAX_CLUES[lvl]):
+        cnt, _ = b.solve(clues)
+        if cnt == 1:
+            ok = True
+            break
+        best = None
+        for p in range(n):
+            if len(clues[p]) >= MAX_CLUES[lvl]:
+                continue
+            for cl in rng.sample(cands[p], min(7, len(cands[p]))):
+                if cl in clues[p]:
+                    continue
+                trial = [list(x) for x in clues]
+                trial[p].append(cl)
+                c2, _ = b.solve(trial, limit=60)
+                if c2 == 0:
+                    continue
+                score = c2 * 10 + (10 - w(cl)) + rng.random() * 3
+                if best is None or score < best[0]:
+                    best = (score, trial)
+        if best is None:
+            break
+        clues = best[1]
+    if not ok:
+        return None
+    changed = True
+    while changed:
+        changed = False
+        for p in rng.sample(range(n), n):
+            if len(clues[p]) > 1:
+                for k in range(len(clues[p])):
+                    trial = [list(x) for x in clues]
+                    del trial[p][k]
+                    if b.solve(trial)[0] == 1:
+                        clues = trial
+                        changed = True
+                        break
+    return clues
+
+
 def make_case(rng, lvl):
     n = 5 if lvl == 0 else 6
     victim = n - 1
@@ -184,48 +230,13 @@ def make_case(rng, lvl):
         if len(with_v) != 1:
             continue
         murderer = with_v[0]
-        cands = [b.true_clues(pos, p, victim) for p in range(n)]
+        cands = [b.true_clues(pos, p, victim) if p != victim else [] for p in range(n)]
         w = lambda cl: WEIGHTS[cl[0]][lvl]
-        clues = [[rng.choices(cands[p], weights=[w(c) for c in cands[p]])[0]] for p in range(n)]
-        ok = False
-        for _ in range(n * MAX_CLUES[lvl]):
-            cnt, _ = b.solve(clues)
-            if cnt == 1:
-                ok = True
-                break
-            best = None
-            for p in range(n):
-                if len(clues[p]) >= MAX_CLUES[lvl]:
-                    continue
-                for cl in rng.sample(cands[p], min(7, len(cands[p]))):
-                    if cl in clues[p]:
-                        continue
-                    trial = [list(x) for x in clues]
-                    trial[p].append(cl)
-                    c2, _ = b.solve(trial, limit=60)
-                    if c2 == 0:
-                        continue
-                    score = c2 * 10 + (10 - w(cl)) + rng.random() * 3
-                    if best is None or score < best[0]:
-                        best = (score, trial)
-            if best is None:
-                break
-            clues = best[1]
-        if not ok:
+        clues = [[rng.choices(cands[p], weights=[w(c) for c in cands[p]])[0]] if p != victim else []
+                 for p in range(n)]
+        clues = complete_clues(rng, b, cands, clues, lvl)
+        if clues is None:
             continue
-        # ueberfluessige Hinweise entfernen
-        changed = True
-        while changed:
-            changed = False
-            for p in rng.sample(range(n), n):
-                if len(clues[p]) > 1:
-                    for k in range(len(clues[p])):
-                        trial = [list(x) for x in clues]
-                        del trial[p][k]
-                        if b.solve(trial)[0] == 1:
-                            clues = trial
-                            changed = True
-                            break
         direct = sum(1 for c in clues for t, _ in c if t == C_ROOM)
         if lvl == 2 and direct > 1:
             continue
@@ -276,8 +287,9 @@ def read_existing(path):
     try:
         src = open(path).read()
     except FileNotFoundError:
-        return [[], [], []]
+        return [[], [], []], [-1, -1, -1]
     levels = [[], [], []]
+    used = [-1, -1, -1]   # hoechste je vergebene id (auch entfernter Faelle)
     body = src.split('pub static CASES')[1]
     for lvl, block in enumerate(body.split('\n    [\n')[1:4]):
         for k, m in enumerate(CASE_RE.finditer(block)):
@@ -290,9 +302,35 @@ def read_existing(path):
             c = dict(id=int(m.group(1)) if m.group(1) else k, n=n, room=room, obj=[v >> 3 for v in cells],
                      win=L(m.group(4)), rtypes=L(m.group(5))[:max(room) + 1], names=L(m.group(6))[:n],
                      pos=L(m.group(7))[:n], murderer=int(m.group(8)), clues=clues)
-            c['score'] = case_score(c, lvl)
-            levels[lvl].append(c)
-    return levels
+            used[lvl] = max(used[lvl], c['id'])
+            c = convert_case(c, lvl)
+            if c is not None:
+                c['score'] = case_score(c, lvl)
+                levels[lvl].append(c)
+    m = re.search(r'pub const USED_IDS: \[usize; 3\] = \[(\d+), ?(\d+), ?(\d+)\]', src)
+    if m:  # ids entfernter Faelle nie wieder vergeben
+        used = [max(u, int(v) - 1) for u, v in zip(used, m.groups())]
+    return levels, used
+
+
+def convert_case(c, lvl):
+    """Passt einen vorhandenen Fall an die Regel an, dass das Opfer keine eigenen Hinweise hat
+    (nur: es war mit dem Taeter allein im Raum). Grundriss, Loesung und id bleiben gleich.
+    Gibt None zurueck, wenn sich der Fall so nicht eindeutig machen laesst."""
+    n = c['n']
+    victim = n - 1
+    if not c['clues'][victim]:
+        return c
+    b = Board(n, c['room'], c['obj'], c['win'])
+    cands = [b.true_clues(c['pos'], p, victim) if p != victim else [] for p in range(n)]
+    clues = [list(x) for x in c['clues']]
+    clues[victim] = []
+    clues = complete_clues(random.Random(SEED + lvl * 7919 + c['id']), b, cands, clues, lvl)
+    if clues is None:
+        return None
+    c = dict(c)
+    c['clues'] = clues
+    return c
 
 
 def key_of(c):
@@ -301,7 +339,7 @@ def key_of(c):
 
 def main():
     out = sys.argv[1] if len(sys.argv) > 1 else "src/cases.rs"
-    existing = read_existing(out)
+    existing, used = read_existing(out)
     lines = ["// Automatisch erzeugt von tools/gen_cases.py - nicht von Hand aendern",
              "// id = feste Fallnummer fuer den Speicherstand; die Liste ist nach Schwierigkeit sortiert.",
              "use crate::Case;", "",
@@ -327,10 +365,11 @@ def main():
                 new.sort(key=lambda c: c['score'])
                 step = len(new) / need
                 new = [new[int(k * step)] for k in range(need)]
-                next_id = max([c['id'] for c in old], default=-1) + 1
+                next_id = used[lvl] + 1
                 for k, c in enumerate(new):
                     c['id'] = next_id + k
             sel = sorted(old + new, key=lambda c: (c['score'], c['id']))
+            used[lvl] = max([used[lvl]] + [c['id'] for c in sel])
             max_id = max(max_id, max(c['id'] for c in sel))
             print("Stufe %d: %d Faelle (%d neu), Hinweise %.1f im Schnitt" % (
                 lvl, len(sel), len(new), sum(sum(len(x) for x in c['clues']) for c in sel) / len(sel)),
@@ -341,6 +380,9 @@ def main():
     lines.append("];")
     lines.insert(5, "/// Groesste feste Fallnummer + 1 (Groesse des Speicherstands)")
     lines.insert(6, "pub const MAX_ID: usize = %d;" % (max_id + 1))
+    lines.insert(7, "/// je Stufe: hoechste jemals vergebene id + 1 (wird beim Ergaenzen nie wiederverwendet)")
+    lines.insert(8, "#[allow(dead_code)]")
+    lines.insert(9, "pub const USED_IDS: [usize; 3] = [%d, %d, %d];" % tuple(u + 1 for u in used))
     with open(out, "w") as f:
         f.write("\n".join(lines) + "\n")
 

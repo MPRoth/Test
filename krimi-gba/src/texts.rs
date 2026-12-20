@@ -31,7 +31,7 @@ pub const PAUSE_ITEMS: [&str; 5] = ["Weiter", "Tipp", "Regeln", "Fall neu beginn
 pub const RULES: [(&str, &str); 5] = [
     (
         "Ein Mord ist geschehen!",
-        "Im Haus wurde jemand ermordet. Setze alle Personen – die Verdächtigen und das Opfer – so in den Grundriss, dass alle Hinweise stimmen. Danach klagst du den Täter an.",
+        "Im Haus wurde jemand ermordet. Setze alle Personen – die Verdächtigen und das Opfer – so in den Grundriss, dass alle Hinweise stimmen. Stehen alle richtig, ist der Fall gelöst.",
     ),
     (
         "Wer stand wo?",
@@ -43,10 +43,10 @@ pub const RULES: [(&str, &str); 5] = [
     ),
     (
         "Der Täter",
-        "Der Täter war allein mit dem Opfer in einem Raum – im Raum des Opfers stehen also genau zwei Personen.\n\nStehen alle richtig, wählst du den Täter.",
+        "Der Täter war allein mit dem Opfer in einem Raum – im Raum des Opfers stehen also genau zwei Personen.\n\nDas Opfer hat keine eigenen Hinweise: Sein Platz ergibt sich aus den Hinweisen der anderen.",
     ),
     (
         "Steuerung",
-        "Steuerkreuz: Feld wählen\nA: Person setzen oder aufnehmen\nB: Feld durchstreichen (Notiz)\nL / R: Person wechseln\nSTART: Pause mit Tipp und Regeln",
+        "Steuerkreuz: Feld wählen\nA: Person setzen oder aufnehmen\nB: Feld durchstreichen (Notiz)\nL / R: Person wechseln\nSTART: Pause mit Tipp und Regeln\n\nGraue Kreuze: Zeile und Spalte einer gesetzten Person.",
     ),
 ];

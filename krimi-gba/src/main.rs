@@ -45,6 +45,7 @@ include_aseprite!(mod spr,
     "gfx/sprites/letter_m.png", "gfx/sprites/letter_n.png",
     "gfx/sprites/xmark.png", "gfx/sprites/cursor.png", "gfx/sprites/cursor2.png",
     "gfx/sprites/selframe.png", "gfx/sprites/check.png",
+    "gfx/sprites/xauto.png", "gfx/sprites/conflict.png", "gfx/sprites/arrow.png",
 );
 
 static FONT: Font = include_font!("gfx/font/ark-pixel-10px-proportional-latin.ttf", 10);
@@ -267,8 +268,6 @@ enum Mode {
     Play,
     Pause,
     Wrong,
-    Accuse,
-    WrongAccuse,
     Solved,
 }
 
@@ -287,11 +286,11 @@ struct Game {
     cy: i32,
     sel: usize,
     menu_sel: i32,
-    accuse_sel: usize,
     solved: [Vec<u32>; 3],
     hints: u32,
     errors: u32,
     redraw: bool,
+    need_save: bool,
     panel_dirty: bool,
     timer: u32,
 }
@@ -313,11 +312,11 @@ impl Game {
             cy: 0,
             sel: 0,
             menu_sel: 0,
-            accuse_sel: 0,
             solved: [alloc::vec![0; SAVE_WORDS], alloc::vec![0; SAVE_WORDS], alloc::vec![0; SAVE_WORDS]],
             hints: 0,
             errors: 0,
             redraw: true,
+            need_save: false,
             panel_dirty: true,
             timer: 0,
         }
@@ -383,6 +382,10 @@ impl Game {
     }
 
     fn clue_text(&self, p: usize) -> String {
+        if p == self.victim() {
+            // Das Opfer hat keine eigenen Hinweise
+            return String::from("- War mit dem Täter allein im Raum.");
+        }
         let mut s = String::new();
         for &(t, a) in self.case.clues[p].iter() {
             if t == C_NONE {
@@ -452,16 +455,46 @@ impl Game {
         }
         self.placed[self.sel] = Some(i as u8);
         self.marks[i as usize] = false;
-        snd_place();
+        if self.conflict_of(self.sel).0 || self.conflict_of(self.sel).1 {
+            snd_error();
+        } else {
+            snd_place();
+        }
         self.after_placement();
+    }
+
+    /// (Zeile doppelt, Spalte doppelt) fuer eine gesetzte Person
+    fn conflict_of(&self, p: usize) -> (bool, bool) {
+        let n = self.n();
+        let Some(i) = self.placed[p] else { return (false, false) };
+        let (r, c) = (i as i32 / n, i as i32 % n);
+        let mut res = (false, false);
+        for q in 0..self.case.n as usize {
+            if q == p {
+                continue;
+            }
+            if let Some(j) = self.placed[q] {
+                res.0 |= j as i32 / n == r;
+                res.1 |= j as i32 % n == c;
+            }
+        }
+        res
+    }
+
+    fn conflicts(&self) -> (bool, bool) {
+        (0..self.case.n as usize).fold((false, false), |a, p| {
+            let c = self.conflict_of(p);
+            (a.0 || c.0, a.1 || c.1)
+        })
     }
 
     fn after_placement(&mut self) {
         self.panel_dirty = true;
         if self.all_placed() {
             if self.correct() {
-                self.accuse_sel = 0;
-                self.mode = Mode::Accuse;
+                self.mark_solved();
+                self.need_save = true;
+                self.mode = Mode::Solved;
                 snd_win();
             } else {
                 self.errors += 1;
@@ -572,8 +605,12 @@ impl Game {
         text.left(ui, PANEL_X, 0, w, &format!("Fall {}", self.case_idx + 1), GOLD);
         text.print(ui, PANEL_X, 0, w, LEVEL_NAMES[self.level], GREY, AlignmentKind::Right);
         let i = self.cy * self.n() + self.cx;
-        let r = ROOM_NAMES[self.room_type(self.room(i))];
-        text.left(ui, PANEL_X, 16, w, r, WHITE);
+        match self.conflicts() {
+            (true, true) => text.left(ui, PANEL_X, 16, w, "Doppelt belegt!", RED),
+            (true, false) => text.left(ui, PANEL_X, 16, w, "Zeile doppelt!", RED),
+            (false, true) => text.left(ui, PANEL_X, 16, w, "Spalte doppelt!", RED),
+            _ => text.left(ui, PANEL_X, 16, w, ROOM_NAMES[self.room_type(self.room(i))], WHITE),
+        }
         let p = self.sel;
         let nm = if p == self.victim() {
             format!("{} (Opfer)", self.name(p))
@@ -582,6 +619,15 @@ impl Game {
         };
         text.left(ui, PANEL_X, 72, w, &nm, GOLD);
         text.left(ui, PANEL_X, 88, w, &self.clue_text(p), WHITE);
+    }
+
+    /// Feld liegt in Zeile oder Spalte einer gesetzten Person
+    fn crossed(&self, i: i32) -> bool {
+        let n = self.n();
+        (0..self.case.n as usize).any(|p| match self.placed[p] {
+            Some(j) => j as i32 / n == i / n || j as i32 % n == i % n,
+            None => false,
+        })
     }
 
     fn portrait_pos(&self, p: usize) -> (i32, i32) {
@@ -610,10 +656,14 @@ impl Game {
             show(frame, letter_sprite(self.case.names[p]), x + 4, y + 4, prio);
             show(frame, person_sprite(p, p == self.victim()), x, y, prio);
         }
-        // Personen im Raster
+        // Personen im Raster (doppelte Zeile/Spalte rot markiert)
         for p in 0..n as usize {
             if let Some(i) = self.placed[p] {
                 let (x, y) = self.cell_px(i as i32);
+                let (cr, cc) = self.conflict_of(p);
+                if cr || cc {
+                    show(frame, spr::CONFLICT.sprite(0), x - 4, y - 4, prio);
+                }
                 show(frame, letter_sprite(self.case.names[p]), x + 8, y + 8, prio);
                 show(frame, person_sprite(p, p == self.victim()), x + 4, y + 4, prio);
             }
@@ -623,6 +673,8 @@ impl Game {
             let (x, y) = self.cell_px(i);
             if self.marks[i as usize] {
                 show(frame, spr::XMARK.sprite(0), x + 4, y + 4, prio);
+            } else if self.person_at(i).is_none() && self.occupiable(i) && self.crossed(i) {
+                show(frame, spr::XAUTO.sprite(0), x + 4, y + 4, prio);
             }
             let o = self.obj(i);
             if o != NONE {
@@ -633,7 +685,7 @@ impl Game {
 }
 
 fn board_visible(mode: Mode) -> bool {
-    matches!(mode, Mode::Play | Mode::Pause | Mode::Wrong | Mode::Accuse | Mode::WrongAccuse | Mode::Solved)
+    matches!(mode, Mode::Play | Mode::Pause | Mode::Wrong | Mode::Solved)
 }
 
 // ------------------------------------------------------------------ Hauptprogramm
@@ -771,7 +823,8 @@ fn main(mut gba: agb::Gba) -> ! {
                     for l in 0..3 {
                         let y = 40 + l as i32 * 32;
                         let selc = game.menu_sel == l as i32;
-                        nine_patch(&mut panel_bg, if game.solved_count(l) == CASES_PER_LEVEL { BOX_DONE } else { BOX }, 5, y / 8 - 1, 20, 3);
+                        let bx = if selc { BOX_SEL } else if game.solved_count(l) == CASES_PER_LEVEL { BOX_DONE } else { BOX };
+                        nine_patch(&mut panel_bg, bx, 5, y / 8 - 1, 20, 3);
                         text.left(&mut text_bg, 52, y - 2, 120, LEVEL_LONG[l], if selc { GOLD } else { WHITE });
                         text.print(&mut text_bg, 100, y - 2, 92, &format!("{}/{}", game.solved_count(l), CASES_PER_LEVEL), GREY, AlignmentKind::Right);
                     }
@@ -779,7 +832,8 @@ fn main(mut gba: agb::Gba) -> ! {
                     game.redraw = false;
                 }
                 let y = 40 + game.menu_sel * 32 - 8;
-                show(&mut frame, spr::SELFRAME.sprite(0), 18, y - 5, Priority::P0);
+                let bob = if (game.timer / 15) % 2 == 0 { 0 } else { 2 };
+                show(&mut frame, spr::ARROW.sprite(0), 26 + bob, y + 8, Priority::P0);
                 if input.is_just_pressed(Button::Up) {
                     game.menu_sel = (game.menu_sel + 2) % 3;
                     game.redraw = true;
@@ -969,55 +1023,6 @@ fn main(mut gba: agb::Gba) -> ! {
                     snd_move();
                 }
             }
-            Mode::Accuse | Mode::WrongAccuse => {
-                // nur Verdaechtige (nicht das Opfer) koennen angeklagt werden
-                let suspects = game.victim();
-                if game.redraw {
-                    text.clear(&mut text_bg);
-                    clear_bg(&mut panel_bg);
-                    nine_patch(&mut panel_bg, PANEL, 3, 4, 24, 13);
-                    text.centre(&mut text_bg, 24, 40, 192, "Alle Personen stehen richtig!", GREEN);
-                    text.centre(&mut text_bg, 24, 56, 192, "Wer ist der Täter?", GOLD);
-                    text.centre(&mut text_bg, 24, 96, 192, &format!("< {} >", game.name(game.accuse_sel)), WHITE);
-                    if game.mode == Mode::WrongAccuse {
-                        text.centre(&mut text_bg, 24, 112, 192, "Nein – das war jemand anderes.", RED);
-                    } else {
-                        text.centre(&mut text_bg, 24, 112, 192, "L/R: wählen   A: anklagen", GREY);
-                    }
-                    game.redraw = false;
-                }
-                let p = game.accuse_sel;
-                show(&mut frame, letter_sprite(game.case.names[p]), 116, 80, Priority::P0);
-                show(&mut frame, person_sprite(p, false), 112, 76, Priority::P0);
-                let mut d = 0;
-                if input.is_just_pressed(Button::Left) || input.is_just_pressed(Button::L) {
-                    d = suspects - 1;
-                }
-                if input.is_just_pressed(Button::Right) || input.is_just_pressed(Button::R) {
-                    d = 1;
-                }
-                if d != 0 {
-                    game.accuse_sel = (game.accuse_sel + d) % suspects;
-                    game.mode = Mode::Accuse;
-                    game.redraw = true;
-                    snd_move();
-                }
-                if input.is_just_pressed(Button::A) {
-                    if game.accuse_sel == game.case.murderer as usize {
-                        game.mark_solved();
-                        if let Some(s) = save.as_mut() {
-                            let _ = s.write(0, &SaveData { marker: SAVE_MARKER, solved: game.solved.clone() }, &());
-                        }
-                        game.mode = Mode::Solved;
-                        snd_win();
-                    } else {
-                        game.errors += 1;
-                        game.mode = Mode::WrongAccuse;
-                        snd_error();
-                    }
-                    game.redraw = true;
-                }
-            }
             Mode::Solved => {
                 if game.redraw {
                     text.clear(&mut text_bg);
@@ -1056,6 +1061,12 @@ fn main(mut gba: agb::Gba) -> ! {
             }
         }
 
+        if game.need_save {
+            if let Some(sv) = save.as_mut() {
+                let _ = sv.write(0, &SaveData { marker: SAVE_MARKER, solved: game.solved.clone() }, &());
+            }
+            game.need_save = false;
+        }
         if game.mode != prev_mode {
             game.redraw = true;
             game.panel_dirty = true;

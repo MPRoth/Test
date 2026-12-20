@@ -14,14 +14,14 @@ Hinweise stimmen – dann wird der Täter überführt. Alle Fälle, Namen, Texte
 - Auf **Stuhl, Bett und Teppich** darf man stehen, auf **Pflanze, Tisch, Regal und Fernseher** nicht.
 - In den Außenwänden gibt es **Fenster**. Wer „an einem Fenster stand“, stand auf dem Feld direkt davor.
 - „Neben“ heißt: direkt waagrecht oder senkrecht daneben, im selben Raum.
-- **Der Täter war allein mit dem Opfer in einem Raum.** Stehen alle richtig, klagst du ihn an.
+- **Der Täter war allein mit dem Opfer in einem Raum.** Stehen alle Personen richtig, ist der Fall gelöst.
 
 Hinweisarten: im Raum X / nicht im Raum X, saß auf einem Stuhl / lag auf einem Bett / stand auf einem
 Teppich, stand auf freiem Boden, neben einem Gegenstand, an einem / an keinem Fenster, allein im Raum,
 im selben Raum wie Person Y.
 
-Es gibt **keine Reihen- oder Spaltenhinweise**. Das **Opfer hat keine Hinweise auf andere Personen**, und
-kein Hinweis nennt das Opfer – sonst wäre der Täter schon verraten.
+Es gibt **keine Reihen- oder Spaltenhinweise**. Beim **Opfer** steht nur „War mit dem Täter allein im Raum.“ –
+sein Platz ergibt sich allein aus den Hinweisen der anderen Personen. Kein Hinweis nennt das Opfer.
 
 ## Steuerung
 
@@ -34,7 +34,11 @@ kein Hinweis nennt das Opfer – sonst wäre der Täter schon verraten.
 | START       | Pause: Weiter, Tipp, Regeln, Fall neu beginnen, Zur Fallübersicht |
 
 Rechts stehen der Raum unter dem Cursor, alle Personen (Haken = gesetzt) und die Hinweise der gewählten Person.
-Sind alle gesetzt und richtig, wählst du mit L/R den Täter und klagst ihn mit A an.
+
+- In Zeile und Spalte jeder gesetzten Person erscheinen automatisch **graue Kreuze**.
+- Stehen zwei Personen in derselben Zeile oder Spalte, blinken sie **rot**, und rechts oben steht ein Hinweis.
+- Sind alle Personen gesetzt, prüft das Spiel sofort: Bei Erfolg kommt der Lösungsbildschirm,
+  sonst ein Hinweis, dass noch etwas nicht stimmt.
 
 ## Fälle und Fortschritt
 

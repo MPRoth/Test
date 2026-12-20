@@ -241,6 +241,7 @@ def box_tiles(fill, edge, check=False):
 
 BOX = add_block(box_tiles(BOXC, BOXC2))
 BOX_DONE = add_block(box_tiles(GREEN2, GREEN, True))
+BOX_SEL = add_block(box_tiles((112, 84, 40), GOLD))
 
 
 def panel_tiles():
@@ -296,7 +297,7 @@ with open(os.path.join(ROOT, 'src', 'gfx_ids.rs'), 'w') as f:
     f.write("// Automatisch erzeugt von tools/gen_gfx.py - nicht von Hand aendern\n")
     for name, v in (('FLOOR_BASE', FLOOR_BASE), ('EDGE_BASE', EDGE_BASE), ('F_CORNER', F_CORNER),
                     ('F_H', F_H), ('F_V', F_V), ('F_WH', F_WH[0]), ('F_WV', F_WV[0]),
-                    ('BOX', BOX), ('BOX_DONE', BOX_DONE), ('PANEL', PANEL), ('TITLE', TITLE)):
+                    ('BOX', BOX), ('BOX_DONE', BOX_DONE), ('BOX_SEL', BOX_SEL), ('PANEL', PANEL), ('TITLE', TITLE)):
         f.write("pub const %s: usize = %d;\n" % (name, v))
     f.write('pub const TITLE_LETTERS: &str = "%s";\n' % TITLE_LETTERS)
 
@@ -449,6 +450,7 @@ outline(cv, K)
 save_sprite('xmark', cv)
 
 for name, col, size, off in (('cursor', (255, 220, 64), 28, 2), ('cursor2', (255, 140, 40), 28, 2),
+                             ('conflict', (240, 40, 40), 28, 2),
                              ('selframe', (255, 220, 64), 20, 6)):
     cv = canvas(32, 32)
     a, b = off, off + size - 1
@@ -459,6 +461,19 @@ for name, col, size, off in (('cursor', (255, 220, 64), 28, 2), ('cursor2', (255
                 px(cv, x + t * dx, y + k * dy, col)
     outline(cv, K)
     save_sprite(name, cv)
+
+# automatisches Kreuz (Zeile/Spalte einer gesetzten Person): kleiner und grau
+cv = canvas(16, 16)
+for k in range(7):
+    px(cv, 4 + k, 4 + k, (150, 140, 150)); px(cv, 11 - k, 4 + k, (150, 140, 150))
+    px(cv, 5 + k, 4 + k, (110, 100, 112)); px(cv, 10 - k, 4 + k, (110, 100, 112))
+save_sprite('xauto', cv)
+
+# Pfeil fuer Menues
+cv = canvas(8, 8)
+art(cv, ["#.....", "###...", "#####.", "######", "#####.", "###...", "#....."], {'#': GOLD}, 1, 0)
+outline(cv, K)
+save_sprite('arrow', cv)
 
 cv = canvas(8, 8)
 art(cv, [".......#", "......##", "#....##.", "##..##..", ".####...", "..##...."], {'#': (96, 224, 112)}, 0, 1)

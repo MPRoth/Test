@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
 """Prueft alle Faelle unabhaengig vom Generator: genau eine Loesung, richtiger Taeter,
-keine Hinweise des Opfers auf andere Personen und keine Hinweise, die das Opfer nennen."""
+das Opfer hat keine eigenen Hinweise (nur: allein mit dem Taeter im Raum),
+kein Hinweis nennt das Opfer, und jede Fallnummer (id) kommt je Stufe nur einmal vor."""
 import re, itertools, os
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'cases.rs')).read()
-pat = re.compile(r'Case\{(?:id:\d+,)?n:(\d+),cells:\[([^\]]*)\],win:\[([^\]]*)\],rooms:\[([^\]]*)\],names:\[([^\]]*)\],sol:\[([^\]]*)\],murderer:(\d+),clues:\[(.*?)\]\}')
+pat = re.compile(r'Case\{(?:id:(?P<id>\d+),)?n:(\d+),cells:\[([^\]]*)\],win:\[([^\]]*)\],rooms:\[([^\]]*)\],names:\[([^\]]*)\],sol:\[([^\]]*)\],murderer:(\d+),clues:\[(.*?)\]\}')
 L = lambda s: [int(v) for v in s.split(',')]
-bad = 0; total = 0
+bad = 0; total = 0; ids = set()
 for m in pat.finditer(src):
     total += 1
-    n = int(m.group(1)); cells = L(m.group(2)); win = L(m.group(3)); sol = L(m.group(6))[:n]; mur = int(m.group(7))
-    clues = [[(int(a), int(b)) for a, b in re.findall(r'\((\d+),(\d+)\)', grp) if int(a)][:3] for grp in re.findall(r'\[([^\[\]]*)\]', m.group(8))][:n]
+    lvl = (total - 1) // 300
+    if m.group('id') is not None:
+        key = (lvl, int(m.group('id')))
+        if key in ids: print(total, 'doppelte id'); bad += 1
+        ids.add(key)
+    n = int(m.group(2)); cells = L(m.group(3)); win = L(m.group(4)); sol = L(m.group(7))[:n]; mur = int(m.group(8))
+    clues = [[(int(a), int(b)) for a, b in re.findall(r'\((\d+),(\d+)\)', grp) if int(a)][:3] for grp in re.findall(r'\[([^\[\]]*)\]', m.group(9))][:n]
     room = [c & 7 for c in cells[:n*n]]; obj = [c >> 3 for c in cells[:n*n]]
     V = n - 1
     errs = []
     for p, cl in enumerate(clues):
         for t, a in cl:
-            if t in (5, 6) and p == V: errs.append('Opfer mit Personenhinweis')
+            if p == V: errs.append('Opfer hat eigene Hinweise')
             if t == 6 and a == V: errs.append('Hinweis nennt Opfer')
             if t > 9: errs.append('unbekannter Typ')
     def window(i):
