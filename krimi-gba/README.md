@@ -5,11 +5,11 @@ Läuft auf dem **Analog Pocket** (openFPGA-GBA-Core oder GBA-Modul-Adapter), auf
 Game Boy Advance und in Emulatoren. Die ROM liegt unter `build/krimi.gba`.
 
 Prinzip „Sudoku trifft Mordfall“: Alle Personen werden so in den Grundriss gesetzt, dass alle
-Hinweise stimmen – dann wird der Täter überführt. Alle Fälle, Namen, Texte und Grafiken sind eigene Inhalte.
+Hinweise stimmen – dann ist der Täter überführt. Alle Fälle, Namen, Texte und Grafiken sind eigene Inhalte.
 
 ## Regeln
 
-- Das Raster (5×5 oder 6×6) ist durch Wände in Räume geteilt; jeder Raum hat seinen eigenen Boden.
+- Das Raster (5×5, 6×6 oder 7×7) ist durch Wände in Räume geteilt; jeder Raum hat seinen eigenen Boden.
 - Alle Personen (Verdächtige und das Opfer) kommen ins Raster: **genau eine pro Zeile und Spalte**.
 - Auf **Stuhl, Bett und Teppich** darf man stehen, auf **Pflanze, Tisch, Regal und Fernseher** nicht.
 - In den Außenwänden gibt es **Fenster**. Wer „an einem Fenster stand“, stand auf dem Feld direkt davor.
@@ -36,20 +36,21 @@ sein Platz ergibt sich allein aus den Hinweisen der anderen Personen. Kein Hinwe
 Rechts stehen der Raum unter dem Cursor, alle Personen (Haken = gesetzt) und die Hinweise der gewählten Person.
 
 - In Zeile und Spalte jeder gesetzten Person erscheinen automatisch **graue Kreuze**.
-- Stehen zwei Personen in derselben Zeile oder Spalte, blinken sie **rot**, und rechts oben steht ein Hinweis.
+- Stehen zwei Personen in derselben Zeile oder Spalte, bekommen sie einen **roten Rahmen**, und rechts oben steht ein Hinweis.
 - Sind alle Personen gesetzt, prüft das Spiel sofort: Bei Erfolg kommt der Lösungsbildschirm,
   sonst ein Hinweis, dass noch etwas nicht stimmt.
 
 ## Fälle und Fortschritt
 
-- 3 Stufen mit je **300 Fällen** (insgesamt 900): **Leicht** (5×5), **Mittel** (6×6), **Schwer** (6×6, mehr indirekte Hinweise).
+- 4 Stufen mit je **300 Fällen** (insgesamt 1200): **Leicht** (5×5), **Mittel** (6×6), **Schwer** (6×6, mehr indirekte Hinweise)
+  und **Experte** (7×7 mit 7 Personen, bis zu drei Hinweise je Person, kleinere Felder).
 - Nach der Wahl der Stufe erscheinen die Fälle als **Kacheln 1 bis 300** (sechs Seiten zu je 50, L/R blättert).
   Gelöste Fälle sind grün mit **Haken**; der Cursor steht automatisch auf dem **ersten noch ungelösten** Fall.
 - Die Fälle sind innerhalb einer Stufe **aufsteigend nach Schwierigkeit** sortiert. Nach einem gelösten
   Fall geht es mit „A: nächster Fall“ beim nächsten ungelösten weiter.
 - Der Fortschritt wird im **Speicher (SRAM)** des Moduls bzw. vom Pocket-Core auf der SD-Karte gesichert.
   Jeder Fall hat eine feste Nummer (`id`), unter der „gelöst“ gespeichert wird. Kommen neue Fälle hinzu,
-  bleibt der Fortschritt erhalten; ein Spielstand der Fassung mit 100 Fällen wird automatisch übernommen.
+  bleibt der Fortschritt erhalten; Spielstände älterer Fassungen werden automatisch übernommen.
 - Jeder Fall hat **genau eine Lösung**. Das prüft der Generator und zusätzlich ein unabhängiger Prüfer
   (`tools/verify_cases.py`).
 

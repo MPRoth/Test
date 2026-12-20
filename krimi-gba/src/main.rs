@@ -27,7 +27,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
-use cases::{CASES, CASES_PER_LEVEL, MAX_ID};
+use cases::{CASES, CASES_PER_LEVEL, MAX_ID, NLEVELS};
 use gfx_ids::*;
 use texts::*;
 
@@ -37,7 +37,7 @@ include_aseprite!(mod spr,
     "gfx/sprites/chair.png", "gfx/sprites/bed.png", "gfx/sprites/carpet.png", "gfx/sprites/plant.png",
     "gfx/sprites/table.png", "gfx/sprites/shelf.png", "gfx/sprites/tv.png",
     "gfx/sprites/person0.png", "gfx/sprites/person1.png", "gfx/sprites/person2.png",
-    "gfx/sprites/person3.png", "gfx/sprites/person4.png", "gfx/sprites/person5.png",
+    "gfx/sprites/person3.png", "gfx/sprites/person4.png", "gfx/sprites/person5.png", "gfx/sprites/person6.png",
     "gfx/sprites/letter_a.png", "gfx/sprites/letter_b.png", "gfx/sprites/letter_c.png",
     "gfx/sprites/letter_d.png", "gfx/sprites/letter_e.png", "gfx/sprites/letter_f.png",
     "gfx/sprites/letter_g.png", "gfx/sprites/letter_h.png", "gfx/sprites/letter_i.png",
@@ -46,6 +46,7 @@ include_aseprite!(mod spr,
     "gfx/sprites/xmark.png", "gfx/sprites/cursor.png", "gfx/sprites/cursor2.png",
     "gfx/sprites/selframe.png", "gfx/sprites/check.png",
     "gfx/sprites/xauto.png", "gfx/sprites/conflict.png", "gfx/sprites/arrow.png",
+    "gfx/sprites/cursor2_s.png", "gfx/sprites/conflict_s.png",
 );
 
 static FONT: Font = include_font!("gfx/font/ark-pixel-10px-proportional-latin.ttf", 10);
@@ -56,18 +57,18 @@ pub struct Case {
     pub id: u16,
     pub n: u8,
     /// Raum (Bits 0-2) | Gegenstand << 3, zeilenweise
-    pub cells: [u8; 36],
+    pub cells: [u8; MAXC],
     /// Fenster in den Aussenwaenden: oben, unten, links, rechts (ein Bit pro Feld)
     pub win: [u8; 4],
     /// Raumtyp je Raum (Index in ROOM_NAMES)
-    pub rooms: [u8; 5],
+    pub rooms: [u8; 6],
     /// Name je Person (Index in NAMES); die letzte Person ist das Opfer
-    pub names: [u8; 6],
+    pub names: [u8; MAXN],
     /// Loesung: Feld je Person
-    pub sol: [u8; 6],
+    pub sol: [u8; MAXN],
     pub murderer: u8,
     /// bis zu drei Hinweise je Person: (Typ, Parameter)
-    pub clues: [[(u8, u8); 3]; 6],
+    pub clues: [[(u8, u8); 3]; MAXN],
 }
 
 // Gegenstaende
@@ -88,8 +89,9 @@ const C_FLOOR: u8 = 7;
 const C_WINDOW: u8 = 8;
 const C_NOWINDOW: u8 = 9;
 
-const CELL: i32 = 24;
-const PANEL_X: i32 = 162;
+/// groesstes Raster (Experte 7x7)
+const MAXN: usize = 7;
+const MAXC: usize = MAXN * MAXN;
 const TEXT_PAL: u8 = 15;
 // Farbindizes der Schrift-Palette
 const WHITE: u8 = 1;
@@ -100,13 +102,21 @@ const RED: u8 = 5;
 const GREEN: u8 = 6;
 
 const SAVE_MAGIC: [u8; 32] = *b"krimi-raster-gba-save-v1________";
-const SAVE_MARKER: u32 = 0x4B52_4932; // "KRI2"
+const SAVE_MARKER: u32 = 0x4B52_4933; // "KRI3"
+const SAVE_MARKER_V2: u32 = 0x4B52_4932; // "KRI2"
 const SAVE_WORDS: usize = MAX_ID.div_ceil(32);
 
 /// Speicherstand: ein Bit je fester Fallnummer (id), so bleibt der Fortschritt erhalten,
 /// wenn Faelle hinzukommen.
 #[derive(Clone, Serialize, Deserialize)]
 struct SaveData {
+    marker: u32,
+    solved: [Vec<u32>; NLEVELS],
+}
+
+/// Speicherstand vor der Stufe Experte (drei Stufen).
+#[derive(Clone, Serialize, Deserialize)]
+struct SaveDataV2 {
     marker: u32,
     solved: [Vec<u32>; 3],
 }
@@ -117,14 +127,22 @@ struct SaveDataV1 {
     solved: [[u8; 13]; 3],
 }
 
-fn load_progress(save: &mut SaveSlotManager) -> Option<[Vec<u32>; 3]> {
+fn load_progress(save: &mut SaveSlotManager) -> Option<[Vec<u32>; NLEVELS]> {
     if let Ok(d) = save.read::<SaveData>(0) {
         if d.marker == SAVE_MARKER {
             return Some(d.solved);
         }
     }
+    let mut solved: [Vec<u32>; NLEVELS] = core::array::from_fn(|_| alloc::vec![0; SAVE_WORDS]);
+    if let Ok(d) = save.read::<SaveDataV2>(0) {
+        if d.marker == SAVE_MARKER_V2 {
+            for (lvl, v) in d.solved.into_iter().enumerate() {
+                solved[lvl] = v;
+            }
+            return Some(solved);
+        }
+    }
     let old = save.read::<SaveDataV1>(0).ok()?;
-    let mut solved = [Vec::new(), Vec::new(), Vec::new()];
     for (lvl, bytes) in old.solved.iter().enumerate() {
         solved[lvl] = (0..SAVE_WORDS)
             .map(|w| (0..4).map(|b| (*bytes.get(w * 4 + b).unwrap_or(&0) as u32) << (8 * b)).fold(0, |a, v| a | v))
@@ -215,7 +233,7 @@ fn person_sprite(p: usize, victim: bool) -> &'static Sprite {
     if victim {
         return spr::PERSON5.sprite(0);
     }
-    [&spr::PERSON0, &spr::PERSON1, &spr::PERSON2, &spr::PERSON3, &spr::PERSON4][p % 5].sprite(0)
+    [&spr::PERSON0, &spr::PERSON1, &spr::PERSON2, &spr::PERSON3, &spr::PERSON4, &spr::PERSON6][p % 6].sprite(0)
 }
 
 fn letter_sprite(name: u8) -> &'static Sprite {
@@ -280,13 +298,13 @@ struct Game {
     level_sel: usize,
     case_idx: usize,
     case: &'static Case,
-    placed: [Option<u8>; 6],
-    marks: [bool; 36],
+    placed: [Option<u8>; MAXN],
+    marks: [bool; MAXC],
     cx: i32,
     cy: i32,
     sel: usize,
     menu_sel: i32,
-    solved: [Vec<u32>; 3],
+    solved: [Vec<u32>; NLEVELS],
     hints: u32,
     errors: u32,
     redraw: bool,
@@ -306,13 +324,13 @@ impl Game {
             level_sel: 0,
             case_idx: 0,
             case: &CASES[0][0],
-            placed: [None; 6],
-            marks: [false; 36],
+            placed: [None; MAXN],
+            marks: [false; MAXC],
             cx: 0,
             cy: 0,
             sel: 0,
             menu_sel: 0,
-            solved: [alloc::vec![0; SAVE_WORDS], alloc::vec![0; SAVE_WORDS], alloc::vec![0; SAVE_WORDS]],
+            solved: core::array::from_fn(|_| alloc::vec![0; SAVE_WORDS]),
             hints: 0,
             errors: 0,
             redraw: true,
@@ -356,13 +374,30 @@ impl Game {
     fn room_type(&self, room: u8) -> usize {
         self.case.rooms[room as usize] as usize
     }
-    /// Pixelversatz des Rasters (5x5 wird mittig gesetzt)
-    fn board_off(&self) -> i32 {
-        (160 - (self.n() * CELL + 16)) / 2
+    /// Feldgroesse in Pixeln: 24 (3 Kacheln), beim 7x7-Raster 16 (2 Kacheln)
+    fn cell(&self) -> i32 {
+        if self.n() >= 7 { 16 } else { 24 }
+    }
+    /// Kacheln je Feld
+    fn tpc(&self) -> i32 {
+        self.cell() / 8
+    }
+    /// Pixelversatz des Rasters (x, y); 5x5 wird mittig gesetzt, 7x7 links fuer ein breiteres Panel
+    fn board_off(&self) -> (i32, i32) {
+        let y = (160 - (self.n() * self.cell() + 16)) / 2;
+        (if self.n() >= 7 { 4 } else { y }, y)
+    }
+    fn panel_x(&self) -> i32 {
+        if self.n() >= 7 { 140 } else { 162 }
+    }
+    /// Versatz der 16er-Sprites innerhalb eines Feldes
+    fn inset(&self) -> i32 {
+        (self.cell() - 16) / 2
     }
     fn cell_px(&self, i: i32) -> (i32, i32) {
-        let off = self.board_off() + 8;
-        (off + (i % self.n()) * CELL, off + (i / self.n()) * CELL)
+        let (ox, oy) = self.board_off();
+        let c = self.cell();
+        (ox + 8 + (i % self.n()) * c, oy + 8 + (i / self.n()) * c)
     }
 
     fn start_case(&mut self, lvl: usize, idx: usize) {
@@ -370,8 +405,8 @@ impl Game {
         self.case_idx = idx;
         self.level_sel = idx;
         self.case = &CASES[lvl][idx];
-        self.placed = [None; 6];
-        self.marks = [false; 36];
+        self.placed = [None; MAXN];
+        self.marks = [false; MAXC];
         self.cx = 0;
         self.cy = 0;
         self.sel = 0;
@@ -561,14 +596,15 @@ impl Game {
                 }
             };
             let (l, rt, t, b) = (edge(0, -1), edge(0, 1), edge(-1, 0), edge(1, 0));
-            for ty in 0..3 {
-                for tx in 0..3 {
-                    let (x, y) = (1 + c * 3 + tx, 1 + r * 3 + ty);
+            let k = self.tpc();
+            for ty in 0..k {
+                for tx in 0..k {
+                    let (x, y) = (1 + c * k + tx, 1 + r * k + ty);
                     put(floor, x, y, ft);
                     let el = if tx == 0 { l } else { 0 };
-                    let er = if tx == 2 { rt } else { 0 };
+                    let er = if tx == k - 1 { rt } else { 0 };
                     let et = if ty == 0 { t } else { 0 };
-                    let eb = if ty == 2 { b } else { 0 };
+                    let eb = if ty == k - 1 { b } else { 0 };
                     let idx = el + 3 * er + 9 * et + 27 * eb;
                     if idx != 0 {
                         put(walls, x, y, ts(EDGE_BASE + idx));
@@ -577,15 +613,18 @@ impl Game {
             }
         }
         // Aussenwand mit Fenstern
-        let last = 3 * n + 1;
+        let tpc = self.tpc();
+        let last = tpc * n + 1;
         put(walls, 0, 0, ts(F_CORNER));
         put(walls, last, 0, ts(F_CORNER).hflip(true));
         put(walls, 0, last, ts(F_CORNER).vflip(true));
         put(walls, last, last, ts(F_CORNER).hflip(true).vflip(true));
         let w = self.case.win;
         for k in 0..n {
-            for part in 0..3 {
-                let pos = 1 + k * 3 + part;
+            for t in 0..tpc {
+                // Fensterteile: Anfang, Mitte, Ende (bei 2 Kacheln nur Anfang und Ende)
+                let part = if t == 0 { 0 } else if t == tpc - 1 { 2 } else { 1 };
+                let pos = 1 + k * tpc + t;
                 let h = |bit: bool| if bit { ts(F_WH + part as usize) } else { ts(F_H) };
                 let v = |bit: bool| if bit { ts(F_WV + part as usize) } else { ts(F_V) };
                 put(walls, pos, 0, h(w[0] >> k & 1 == 1));
@@ -594,22 +633,23 @@ impl Game {
                 put(walls, last, pos, v(w[3] >> k & 1 == 1).hflip(true));
             }
         }
-        let off = self.board_off();
-        floor.set_scroll_pos((-off, -off));
-        walls.set_scroll_pos((-off, -off));
+        let (ox, oy) = self.board_off();
+        floor.set_scroll_pos((-ox, -oy));
+        walls.set_scroll_pos((-ox, -oy));
     }
 
     fn draw_panel(&self, ui: &mut RegularBackground, text: &mut Text) {
         text.clear(ui);
-        let w = 240 - PANEL_X - 2;
-        text.left(ui, PANEL_X, 0, w, &format!("Fall {}", self.case_idx + 1), GOLD);
-        text.print(ui, PANEL_X, 0, w, LEVEL_NAMES[self.level], GREY, AlignmentKind::Right);
+        let px = self.panel_x();
+        let w = 240 - px - 2;
+        text.left(ui, px, 0, w, &format!("Fall {}", self.case_idx + 1), GOLD);
+        text.print(ui, px, 0, w, LEVEL_NAMES[self.level], GREY, AlignmentKind::Right);
         let i = self.cy * self.n() + self.cx;
         match self.conflicts() {
-            (true, true) => text.left(ui, PANEL_X, 16, w, "Doppelt belegt!", RED),
-            (true, false) => text.left(ui, PANEL_X, 16, w, "Zeile doppelt!", RED),
-            (false, true) => text.left(ui, PANEL_X, 16, w, "Spalte doppelt!", RED),
-            _ => text.left(ui, PANEL_X, 16, w, ROOM_NAMES[self.room_type(self.room(i))], WHITE),
+            (true, true) => text.left(ui, px, 16, w, "Doppelt belegt!", RED),
+            (true, false) => text.left(ui, px, 16, w, "Zeile doppelt!", RED),
+            (false, true) => text.left(ui, px, 16, w, "Spalte doppelt!", RED),
+            _ => text.left(ui, px, 16, w, ROOM_NAMES[self.room_type(self.room(i))], WHITE),
         }
         let p = self.sel;
         let nm = if p == self.victim() {
@@ -617,8 +657,8 @@ impl Game {
         } else {
             String::from(self.name(p))
         };
-        text.left(ui, PANEL_X, 72, w, &nm, GOLD);
-        text.left(ui, PANEL_X, 88, w, &self.clue_text(p), WHITE);
+        text.left(ui, px, 72, w, &nm, GOLD);
+        text.left(ui, px, 88, w, &self.clue_text(p), WHITE);
     }
 
     /// Feld liegt in Zeile oder Spalte einer gesetzten Person
@@ -631,7 +671,8 @@ impl Game {
     }
 
     fn portrait_pos(&self, p: usize) -> (i32, i32) {
-        (PANEL_X + 4 + (p as i32 % 3) * 25, 36 + (p as i32 / 3) * 18)
+        let per_row = if self.n() >= 7 { 4 } else { 3 };
+        (self.panel_x() + 4 + (p as i32 % per_row) * 25, 36 + (p as i32 / per_row) * 18)
     }
 
     fn draw_sprites(&self, frame: &mut GraphicsFrame) {
@@ -639,10 +680,20 @@ impl Game {
         let blink = (self.timer / 20) % 2 == 0;
         let prio = Priority::P2;
         // Cursor
+        let small = self.cell() < 24;
+        // Rahmen (32er-Sprite) um ein Feld
+        let fpos = |x: i32, y: i32| if small { (x - 8, y - 8) } else { (x - 4, y - 4) };
+        let d = self.inset();
         if self.mode == Mode::Play {
             let (x, y) = self.cell_px(self.cy * n + self.cx);
-            let s = if blink { spr::CURSOR.sprite(0) } else { spr::CURSOR2.sprite(0) };
-            show(frame, s, x - 4, y - 4, prio);
+            let s = match (blink, small) {
+                (true, false) => spr::CURSOR.sprite(0),
+                (false, false) => spr::CURSOR2.sprite(0),
+                (true, true) => spr::SELFRAME.sprite(0),
+                (false, true) => spr::CURSOR2_S.sprite(0),
+            };
+            let (fx, fy) = fpos(x, y);
+            show(frame, s, fx, fy, prio);
         }
         // Personenleiste
         for p in 0..n as usize {
@@ -662,23 +713,24 @@ impl Game {
                 let (x, y) = self.cell_px(i as i32);
                 let (cr, cc) = self.conflict_of(p);
                 if cr || cc {
-                    show(frame, spr::CONFLICT.sprite(0), x - 4, y - 4, prio);
+                    let (fx, fy) = fpos(x, y);
+                    show(frame, if small { spr::CONFLICT_S.sprite(0) } else { spr::CONFLICT.sprite(0) }, fx, fy, prio);
                 }
-                show(frame, letter_sprite(self.case.names[p]), x + 8, y + 8, prio);
-                show(frame, person_sprite(p, p == self.victim()), x + 4, y + 4, prio);
+                show(frame, letter_sprite(self.case.names[p]), x + d + 4, y + d + 4, prio);
+                show(frame, person_sprite(p, p == self.victim()), x + d, y + d, prio);
             }
         }
         // Notizen und Moebel
         for i in 0..n * n {
             let (x, y) = self.cell_px(i);
             if self.marks[i as usize] {
-                show(frame, spr::XMARK.sprite(0), x + 4, y + 4, prio);
+                show(frame, spr::XMARK.sprite(0), x + d, y + d, prio);
             } else if self.person_at(i).is_none() && self.occupiable(i) && self.crossed(i) {
-                show(frame, spr::XAUTO.sprite(0), x + 4, y + 4, prio);
+                show(frame, spr::XAUTO.sprite(0), x + d, y + d, prio);
             }
             let o = self.obj(i);
             if o != NONE {
-                show(frame, object_sprite(o), x + 4, y + 4, prio);
+                show(frame, object_sprite(o), x + d, y + d, prio);
             }
         }
     }
@@ -758,8 +810,8 @@ fn main(mut gba: agb::Gba) -> ! {
                     text.centre(&mut text_bg, 0, 48, 240, "Ein Logik-Krimi", GREY);
                     text.centre(&mut text_bg, 0, 80, 240, "Spielen", if game.title_sel == 0 { GOLD } else { WHITE });
                     text.centre(&mut text_bg, 0, 96, 240, "Regeln", if game.title_sel == 1 { GOLD } else { WHITE });
-                    let total: usize = (0..3).map(|l| game.solved_count(l)).sum();
-                    text.centre(&mut text_bg, 0, 144, 240, &format!("{} von {} Fällen gelöst", total, 3 * CASES_PER_LEVEL), GREY);
+                    let total: usize = (0..NLEVELS).map(|l| game.solved_count(l)).sum();
+                    text.centre(&mut text_bg, 0, 144, 240, &format!("{} von {} Fällen gelöst", total, NLEVELS * CASES_PER_LEVEL), GREY);
                     game.redraw = false;
                 }
                 // Tatortfiguren als Deko
@@ -790,11 +842,12 @@ fn main(mut gba: agb::Gba) -> ! {
                 if game.redraw {
                     text.clear(&mut text_bg);
                     clear_bg(&mut panel_bg);
-                    nine_patch(&mut panel_bg, PANEL, 1, 1, 28, 18);
+                    nine_patch(&mut panel_bg, PANEL, 0, 0, 30, 20);
                     let (title, body) = RULES[game.rules_page];
-                    text.centre(&mut text_bg, 8, 16, 224, title, GOLD);
-                    text.left(&mut text_bg, 18, 40, 204, body, WHITE);
-                    text.centre(&mut text_bg, 8, 136, 224, &format!("Seite {}/{}   A: weiter   B: zurück", game.rules_page + 1, RULES.len()), GREY);
+                    text.centre(&mut text_bg, 8, 8, 224, title, GOLD);
+                    // Platz fuer 7 Zeilen (16 px) zwischen Titel und Tastenzeile
+                    text.left(&mut text_bg, 12, 28, 216, body, WHITE);
+                    text.centre(&mut text_bg, 8, 142, 224, &format!("Seite {}/{}   A: weiter   B: zurück", game.rules_page + 1, RULES.len()), GREY);
                     game.redraw = false;
                 }
                 if input.is_just_pressed(Button::A) || input.is_just_pressed(Button::Right) {
@@ -819,28 +872,28 @@ fn main(mut gba: agb::Gba) -> ! {
                 if game.redraw {
                     text.clear(&mut text_bg);
                     clear_bg(&mut panel_bg);
-                    text.centre(&mut text_bg, 0, 16, 240, "Schwierigkeit wählen", GOLD);
-                    for l in 0..3 {
-                        let y = 40 + l as i32 * 32;
+                    text.centre(&mut text_bg, 0, 8, 240, "Schwierigkeit wählen", GOLD);
+                    for l in 0..NLEVELS {
+                        let y = 32 + l as i32 * 32;
                         let selc = game.menu_sel == l as i32;
                         let bx = if selc { BOX_SEL } else if game.solved_count(l) == CASES_PER_LEVEL { BOX_DONE } else { BOX };
                         nine_patch(&mut panel_bg, bx, 5, y / 8 - 1, 20, 3);
                         text.left(&mut text_bg, 52, y - 2, 120, LEVEL_LONG[l], if selc { GOLD } else { WHITE });
                         text.print(&mut text_bg, 100, y - 2, 92, &format!("{}/{}", game.solved_count(l), CASES_PER_LEVEL), GREY, AlignmentKind::Right);
                     }
-                    text.centre(&mut text_bg, 0, 144, 240, "A: auswählen   B: zurück", GREY);
+                    text.centre(&mut text_bg, 0, 146, 240, "A: auswählen   B: zurück", GREY);
                     game.redraw = false;
                 }
-                let y = 40 + game.menu_sel * 32 - 8;
+                let y = 32 + game.menu_sel * 32 - 8;
                 let bob = if (game.timer / 15) % 2 == 0 { 0 } else { 2 };
                 show(&mut frame, spr::ARROW.sprite(0), 26 + bob, y + 8, Priority::P0);
                 if input.is_just_pressed(Button::Up) {
-                    game.menu_sel = (game.menu_sel + 2) % 3;
+                    game.menu_sel = (game.menu_sel + NLEVELS as i32 - 1) % NLEVELS as i32;
                     game.redraw = true;
                     snd_move();
                 }
                 if input.is_just_pressed(Button::Down) {
-                    game.menu_sel = (game.menu_sel + 1) % 3;
+                    game.menu_sel = (game.menu_sel + 1) % NLEVELS as i32;
                     game.redraw = true;
                     snd_move();
                 }
@@ -919,6 +972,8 @@ fn main(mut gba: agb::Gba) -> ! {
                     game.start_case(game.level, game.level_sel);
                 } else if input.is_just_pressed(Button::B) {
                     game.mode = Mode::Difficulty;
+                    // menu_sel wird auch vom Pausemenue benutzt
+                    game.menu_sel = game.level as i32;
                     snd_move();
                 }
             }

@@ -17,6 +17,9 @@ import sys
 from multiprocessing import Pool
 
 CASES_PER_LEVEL = 300
+NLEVELS = 4
+MAXN = 7          # groesstes Raster (Experte)
+MAXROOMS = 6
 SEED = 1887
 
 NONE, CHAIR, BED, CARPET, PLANT, TABLE, SHELF, TV = range(8)
@@ -98,7 +101,7 @@ class Board:
             out += [(C_WITH, q) for q in same if q != victim]
         return out
 
-    def solve(self, clues, limit=2):
+    def solve(self, clues, limit=2, prune=True):
         """Gibt (Anzahl Loesungen bis limit, Suchknoten) zurueck."""
         n, room = self.n, self.room
         victim = n - 1
@@ -122,6 +125,27 @@ class Board:
                     if t == C_WITH and rooms[a] != rooms[p]: return False
             return rooms.count(rooms[victim]) == 2
 
+        # Teilpruefung waehrend der Suche (aendert nur die Knotenzahl, nicht die Loesungen)
+        alone = [any(t == C_ALONE for t, _ in clues[p]) for p in range(n)]
+        withs = [[a for t, a in clues[p] if t == C_WITH] for p in range(n)]
+        cnt = [0] * (max(room) + 1)
+
+        def partial_ok(p):
+            rm = room[pos[p]]
+            if cnt[rm] > 1:
+                for q in range(n):
+                    if pos[q] is not None and alone[q] and room[pos[q]] == rm:
+                        return False
+            if pos[victim] is not None and cnt[room[pos[victim]]] > 2:
+                return False
+            for a in withs[p]:
+                if pos[a] is not None and room[pos[a]] != rm:
+                    return False
+            for q in range(n):
+                if p in withs[q] and pos[q] is not None and room[pos[q]] != rm:
+                    return False
+            return True
+
         def rec(k):
             res[1] += 1
             if k == n:
@@ -134,22 +158,27 @@ class Board:
                 if used_r[r] or used_c[c]:
                     continue
                 pos[p] = i
-                used_r[r] = used_c[c] = True
-                if rec(k + 1):
-                    return True
-                used_r[r] = used_c[c] = False
+                cnt[room[i]] += 1
+                if not prune or partial_ok(p):
+                    used_r[r] = used_c[c] = True
+                    if rec(k + 1):
+                        return True
+                    used_r[r] = used_c[c] = False
+                cnt[room[i]] -= 1
+                pos[p] = None
             return False
 
         rec(0)
         return res[0], res[1]
 
 
-WEIGHTS = {  # Typ: (leicht, mittel, schwer)
-    C_ROOM: (6, 3, 1), C_NOTROOM: (1, 3, 5), C_ON: (5, 3, 2), C_BESIDE: (2, 3, 4),
-    C_ALONE: (2, 2, 3), C_WITH: (2, 3, 4), C_FLOOR: (1, 2, 3), C_WINDOW: (4, 3, 3),
-    C_NOWINDOW: (1, 2, 3),
+WEIGHTS = {  # Typ: (leicht, mittel, schwer, experte)
+    C_ROOM: (6, 3, 1, 1), C_NOTROOM: (1, 3, 5, 5), C_ON: (5, 3, 2, 2), C_BESIDE: (2, 3, 4, 4),
+    C_ALONE: (2, 2, 3, 3), C_WITH: (2, 3, 4, 4), C_FLOOR: (1, 2, 3, 3), C_WINDOW: (4, 3, 3, 3),
+    C_NOWINDOW: (1, 2, 3, 3),
 }
-MAX_CLUES = (2, 2, 2)
+MAX_CLUES = (2, 2, 2, 3)
+GRID = (5, 6, 6, 7)
 
 
 def complete_clues(rng, b, cands, clues, lvl):
@@ -199,15 +228,16 @@ def complete_clues(rng, b, cands, clues, lvl):
 
 
 def make_case(rng, lvl):
-    n = 5 if lvl == 0 else 6
+    n = GRID[lvl]
     victim = n - 1
     while True:
-        nrooms = rng.choice((4, 5)) if n == 6 else 4
+        nrooms = {5: (4,), 6: (4, 5), 7: (5, 6)}[n]
+        nrooms = rng.choice(nrooms)
         room = make_layout(rng, n, nrooms)
         obj = [NONE] * (n * n)
         cells = list(range(n * n))
         rng.shuffle(cells)
-        nb = rng.randint(n, n + 3)
+        nb = rng.randint(n, n + 3) if n < 7 else rng.randint(n + 3, n + 7)
         no = rng.randint(n - 1, n + 1)
         for i in cells[:nb]:
             obj[i] = rng.choice(BLOCKED)
@@ -238,7 +268,7 @@ def make_case(rng, lvl):
         if clues is None:
             continue
         direct = sum(1 for c in clues for t, _ in c if t == C_ROOM)
-        if lvl == 2 and direct > 1:
+        if lvl >= 2 and direct > 1:
             continue
         if lvl == 1 and direct > 3:
             continue
@@ -253,7 +283,7 @@ def make_case(rng, lvl):
 def case_score(c, lvl):
     """Schwierigkeit: Suchaufwand des Loesers plus Anzahl Hinweise."""
     b = Board(c['n'], c['room'], c['obj'], c['win'])
-    nodes = b.solve(c['clues'], limit=99)[1]
+    nodes = b.solve(c['clues'], limit=99, prune=c['n'] >= 7)[1]
     direct = sum(1 for cl in c['clues'] for t, _ in cl if t == C_ROOM)
     return nodes + 25 * sum(len(x) for x in c['clues']) + (200 if lvl and direct == 0 else 0)
 
@@ -265,16 +295,16 @@ def work(args):
 
 def rust_case(c):
     n = c['n']
-    cells = [c['room'][i] | (c['obj'][i] << 3) for i in range(n * n)] + [0] * (36 - n * n)
+    cells = [c['room'][i] | (c['obj'][i] << 3) for i in range(n * n)]
     clues = []
-    for p in range(6):
+    for p in range(MAXN):
         cl = list(c['clues'][p]) if p < n else []
         cl += [(C_NONE, 0)] * (3 - len(cl))
         clues.append("[" + ",".join("(%d,%d)" % x for x in cl) + "]")
     pad = lambda v, k: list(v) + [0] * (k - len(v))
     return ("Case{id:%d,n:%d,cells:%s,win:%s,rooms:%s,names:%s,sol:%s,murderer:%d,clues:[%s]}" % (
-        c['id'], n, pad(cells, 36), c['win'], pad(c['rtypes'], 5), pad(c['names'], 6),
-        pad(c['pos'], 6), c['murderer'], ",".join(clues))).replace(" ", "")
+        c['id'], n, pad(cells, MAXN * MAXN), c['win'], pad(c['rtypes'], MAXROOMS), pad(c['names'], MAXN),
+        pad(c['pos'], MAXN), c['murderer'], ",".join(clues))).replace(" ", "")
 
 
 CASE_RE = re.compile(r'Case\{(?:id:(\d+),)?n:(\d+),cells:\[([^\]]*)\],win:\[([^\]]*)\],rooms:\[([^\]]*)\],'
@@ -287,11 +317,11 @@ def read_existing(path):
     try:
         src = open(path).read()
     except FileNotFoundError:
-        return [[], [], []], [-1, -1, -1]
-    levels = [[], [], []]
-    used = [-1, -1, -1]   # hoechste je vergebene id (auch entfernter Faelle)
+        return [[] for _ in range(NLEVELS)], [-1] * NLEVELS
+    levels = [[] for _ in range(NLEVELS)]
+    used = [-1] * NLEVELS   # hoechste je vergebene id (auch entfernter Faelle)
     body = src.split('pub static CASES')[1]
-    for lvl, block in enumerate(body.split('\n    [\n')[1:4]):
+    for lvl, block in enumerate(body.split('\n    [\n')[1:NLEVELS + 1]):
         for k, m in enumerate(CASE_RE.finditer(block)):
             L = lambda g: [int(v) for v in g.split(',')]
             n = int(m.group(2))
@@ -307,9 +337,10 @@ def read_existing(path):
             if c is not None:
                 c['score'] = case_score(c, lvl)
                 levels[lvl].append(c)
-    m = re.search(r'pub const USED_IDS: \[usize; 3\] = \[(\d+), ?(\d+), ?(\d+)\]', src)
+    m = re.search(r'pub const USED_IDS: \[usize; \d\] = \[([\d, ]+)\]', src)
     if m:  # ids entfernter Faelle nie wieder vergeben
-        used = [max(u, int(v) - 1) for u, v in zip(used, m.groups())]
+        old = [int(v) - 1 for v in m.group(1).split(',')]
+        used = [max(u, v) for u, v in zip(used, old + [-1] * NLEVELS)]
     return levels, used
 
 
@@ -344,10 +375,11 @@ def main():
              "// id = feste Fallnummer fuer den Speicherstand; die Liste ist nach Schwierigkeit sortiert.",
              "use crate::Case;", "",
              "pub const CASES_PER_LEVEL: usize = %d;" % CASES_PER_LEVEL, "",
-             "pub static CASES: [[Case; CASES_PER_LEVEL]; 3] = ["]
+             "pub const NLEVELS: usize = %d;" % NLEVELS, "",
+             "pub static CASES: [[Case; CASES_PER_LEVEL]; NLEVELS] = ["]
     max_id = 0
     with Pool() as pool:
-        for lvl in range(3):
+        for lvl in range(NLEVELS):
             old = existing[lvl][:CASES_PER_LEVEL]
             need = CASES_PER_LEVEL - len(old)
             seen = {key_of(c) for c in old}
@@ -359,7 +391,7 @@ def main():
                     if key_of(c) not in seen:
                         seen.add(key_of(c))
                         new.append(c)
-                    if len(new) >= need * 3 // 2:
+                    if len(new) >= (need * 3 // 2 if lvl < 3 else need * 6 // 5):
                         break
                 # gleichmaessig ueber die Schwierigkeit auswaehlen
                 new.sort(key=lambda c: c['score'])
@@ -382,7 +414,7 @@ def main():
     lines.insert(6, "pub const MAX_ID: usize = %d;" % (max_id + 1))
     lines.insert(7, "/// je Stufe: hoechste jemals vergebene id + 1 (wird beim Ergaenzen nie wiederverwendet)")
     lines.insert(8, "#[allow(dead_code)]")
-    lines.insert(9, "pub const USED_IDS: [usize; 3] = [%d, %d, %d];" % tuple(u + 1 for u in used))
+    lines.insert(9, "pub const USED_IDS: [usize; %d] = [%s];" % (NLEVELS, ", ".join(str(u + 1) for u in used)))
     with open(out, "w") as f:
         f.write("\n".join(lines) + "\n")
 

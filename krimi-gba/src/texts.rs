@@ -23,8 +23,8 @@ pub const OBJ_DAT: [&str; 8] = [
 
 pub const ON_TEXT: [&str; 4] = ["", "Saß auf einem Stuhl.", "Lag auf einem Bett.", "Stand auf einem Teppich."];
 
-pub const LEVEL_NAMES: [&str; 3] = ["Leicht", "Mittel", "Schwer"];
-pub const LEVEL_LONG: [&str; 3] = ["Leicht (5×5)", "Mittel (6×6)", "Schwer (6×6)"];
+pub const LEVEL_NAMES: [&str; 4] = ["Leicht", "Mittel", "Schwer", "Experte"];
+pub const LEVEL_LONG: [&str; 4] = ["Leicht (5×5)", "Mittel (6×6)", "Schwer (6×6)", "Experte (7×7)"];
 
 pub const PAUSE_ITEMS: [&str; 5] = ["Weiter", "Tipp", "Regeln", "Fall neu beginnen", "Zur Fallübersicht"];
 
@@ -47,6 +47,6 @@ pub const RULES: [(&str, &str); 5] = [
     ),
     (
         "Steuerung",
-        "Steuerkreuz: Feld wählen\nA: Person setzen oder aufnehmen\nB: Feld durchstreichen (Notiz)\nL / R: Person wechseln\nSTART: Pause mit Tipp und Regeln\n\nGraue Kreuze: Zeile und Spalte einer gesetzten Person.",
+        "Steuerkreuz: Feld wählen\nA: Person setzen oder aufnehmen\nB: Feld durchstreichen (Notiz)\nL / R: Person wechseln\nSTART: Pause mit Tipp und Regeln\nGraue Kreuze: Zeile und Spalte einer gesetzten Person.",
     ),
 ];
