@@ -1,0 +1,7 @@
+build/*
+!build/sudoku.gbc
+*.o
+*.lst
+*.asm
+*.sym
+*.rel

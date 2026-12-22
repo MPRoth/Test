@@ -1,0 +1,4 @@
+target/
+build/*
+!build/eldmoor.gba
+__pycache__/
