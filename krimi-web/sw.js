@@ -1,6 +1,6 @@
 // Offline-Speicher fuer die App auf dem Home-Bildschirm.
 // Bei jeder Aenderung an den Dateien VERSION erhoehen.
-const VERSION = "krimi-raster-1";
+const VERSION = "krimi-raster-3";
 const FILES = ["./", "index.html", "style.css", "app.js", "cases.json", "manifest.webmanifest",
   "img/apple-touch-icon.png", "img/icon-192.png", "img/icon-512.png",
   ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => "img/floor" + k + ".png"),

@@ -29,11 +29,12 @@
   </header>
   <div class="wrap">
     <h2>Schwierigkeit wählen</h2>
+    <p id="loading" class="total">Fälle werden geladen …</p>
     <div id="levels" class="levels"></div>
     <p class="total" id="total"></p>
     <div class="row">
       <button class="btn ghost" id="homeRules">Regeln</button>
-      <button class="btn ghost" id="homeSound">Ton: an</button>
+      <button class="btn ghost" id="homeSettings">Einstellungen</button>
     </div>
   </div>
 </section>
@@ -45,6 +46,7 @@
     <div class="bar-title"><strong id="casesTitle"></strong><span id="casesCount"></span></div>
   </header>
   <div class="wrap">
+    <div id="casePages" class="pages scroll" role="tablist" aria-label="Seiten"></div>
     <div id="caseGrid" class="case-grid"></div>
   </div>
 </section>
@@ -57,6 +59,7 @@
     <button class="btn small" id="btnHint">Tipp</button>
     <button class="btn small" id="btnRestart">Neu</button>
     <button class="btn small" id="btnRules" aria-label="Regeln">?</button>
+    <button class="btn small" id="btnSettings" aria-label="Einstellungen: Schrift, Musik, Ton">Aa ♪</button>
   </header>
   <div class="game">
     <div class="board-col">

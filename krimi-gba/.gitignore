@@ -2,3 +2,4 @@ target/
 build/*
 !build/krimi.gba
 __pycache__/
+tools/fastsolve.so
