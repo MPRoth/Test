@@ -1,7 +1,8 @@
 # KRIMI-RASTER – Web-Fassung für iPhone, iPad und Browser
 
-Der Logik-Krimi aus `krimi-gba/` als Web-App für Touch: dieselben **1200 Fälle** in vier Stufen,
-dieselben Regeln und Pixel-Grafiken, aber zum Antippen statt mit Steuerkreuz.
+Der Logik-Krimi aus `krimi-gba/` als Web-App für Touch: **7200 Fälle** – 1800 je Stufe (Leicht, Mittel, Schwer,
+Experte), darunter alle 1200 Fälle der GBA-Fassung – mit denselben Regeln und Pixel-Grafiken, aber zum Antippen
+statt mit Steuerkreuz. Die Fallübersicht zeigt je 100 Fälle pro Seite.
 
 ## Spielen
 
@@ -35,8 +36,11 @@ dieselben Regeln und Pixel-Grafiken, aber zum Antippen statt mit Steuerkreuz.
 ## Aufbau
 
 - `index.html`, `style.css`, `app.js` – die App (ohne Build-Schritt, kein Framework)
-- `cases.json`, `img/` – Fälle und Grafiken, erzeugt aus der GBA-Fassung mit `python3 tools/export.py`
-  (nach neuen Fällen in `krimi-gba/` erneut ausführen)
+- `tools/cases_web.rs` – die Fälle der Web-Fassung, erzeugt mit dem Generator der GBA-Fassung
+  (`CASES_PER_LEVEL=1800 python3 ../krimi-gba/tools/gen_cases.py ../krimi-web/tools/cases_web.rs`, aus `krimi-gba/`
+  aufgerufen; vorhandene Fälle bleiben erhalten), geprüft mit
+  `python3 ../krimi-gba/tools/verify_cases.py ../krimi-web/tools/cases_web.rs`
+- `cases.json`, `img/` – daraus erzeugt mit `python3 tools/export.py`
 - `manifest.webmanifest`, `sw.js` – Home-Bildschirm-App und Offline-Speicher
   (bei Änderungen `VERSION` in `sw.js` erhöhen, damit installierte Apps die neue Fassung laden)
 
