@@ -137,3 +137,12 @@ img{image-rendering:pixelated}
   .bar .btn.icon{width:40px}
   .bar-title strong{font-size:18px}
 }
+
+/* Einstellungen */
+.settings{text-align:left}
+.settings h3{margin:16px 0 8px;font-size:1.05rem}
+.seg{display:flex;border:2px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{flex:1;min-height:44px;border:0;background:transparent;cursor:pointer;font-weight:700;padding:6px 8px}
+.seg button.on{background:var(--gold);color:#2a1d05}
+.seg button:focus-visible{outline:3px solid var(--gold);outline-offset:-3px}
+.note{color:var(--mute);font-size:.875rem;margin:6px 0 0}

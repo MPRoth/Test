@@ -22,17 +22,15 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 let CASES = null;
-let store = { solved: [[], [], [], []], sound: true, level: 0, cur: null, font: 0 };
+let store = { solved: [[], [], [], []], sound: true, music: false, level: 0, cur: null, font: 0 };
 const FONTS = [["Normal", "100%"], ["Groß", "118%"], ["Sehr groß", "136%"]];
 function applyFont() {
   const f = FONTS[store.font] ? store.font : 0;
   document.documentElement.style.setProperty("--fs", FONTS[f][1]);
   document.documentElement.style.setProperty("--fsn", parseInt(FONTS[f][1], 10) / 100);
-  $("homeFont").textContent = "Schrift: " + FONTS[f][0];
-  $("btnFont").setAttribute("aria-label", "Schriftgröße: " + FONTS[f][0] + " (ändern)");
 }
-function nextFont() {
-  store.font = ((store.font | 0) + 1) % FONTS.length;
+function setFont(f) {
+  store.font = f;
   applyFont(); save(); sndMove();
   if (g && !$("play").hidden) renderPlay();
   else if (!$("home").hidden) renderHome();
@@ -53,16 +51,26 @@ function save() {
   if (g) store.cur = { lvl: g.lvl, idx: g.idx, placed: g.placed, marks: g.marks, hints: g.hints, errors: g.errors, sel: g.sel };
   try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* voll oder gesperrt */ }
 }
-const isSolved = (lvl, idx) => store.solved[lvl].includes(CASES[lvl][idx][0]);
+const solvedSets = [];
+function isSolved(lvl, idx) {
+  let st = solvedSets[lvl];
+  if (!st || st.n !== store.solved[lvl].length) { st = solvedSets[lvl] = new Set(store.solved[lvl]); st.n = store.solved[lvl].length; }
+  return st.has(CASES[lvl][idx][0]);
+}
 const solvedCount = lvl => CASES[lvl].filter((c, i) => isSolved(lvl, i)).length;
 const firstUnsolved = lvl => { const i = CASES[lvl].findIndex((c, k) => !isSolved(lvl, k)); return i < 0 ? 0 : i; };
 
 // ------------------------------------------------------------ Ton
 let actx = null;
+function audio() {
+  actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+  if (actx.state === "suspended") actx.resume().catch(() => {});
+  return actx;
+}
 function tone(freq, dur, type = "square", vol = .06) {
   if (!store.sound) return;
   try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    audio();
     const o = actx.createOscillator(), v = actx.createGain();
     o.type = type; o.frequency.value = freq;
     v.gain.setValueAtTime(vol, actx.currentTime);
@@ -70,6 +78,94 @@ function tone(freq, dur, type = "square", vol = .06) {
     o.connect(v).connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
   } catch (e) { /* kein Ton */ }
 }
+// ------------------------------------------------------------ Konzentrationsmusik
+// Wird live erzeugt (keine Audiodateien, keine fremden Stücke): ruhige Akkordflächen
+// in a-Moll mit Hall und vereinzelten, leisen Glockentönen aus der Pentatonik.
+const Music = (() => {
+  const CHORDS = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 52, 55, 59], [55, 59, 62, 64]];  // Am7 Fmaj7 Cmaj7 G6
+  const PENTA = [69, 72, 74, 76, 79, 81, 84];
+  const BAR = 9;   // Sekunden je Akkord
+  const hz = m => 440 * 2 ** ((m - 69) / 12);
+  let out = null, wet = null, timer = 0, next = 0, chord = 0, bellAt = 0, on = false;
+
+  function setup(c) {
+    out = c.createGain(); out.gain.value = 0; out.connect(c.destination);
+    // Hall aus abklingendem Rauschen
+    const len = c.sampleRate * 3.5, ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3;
+    }
+    const conv = c.createConvolver(); conv.buffer = ir;
+    wet = c.createGain(); wet.gain.value = .6;
+    wet.connect(conv).connect(out);
+  }
+
+  function voice(c, freq, t, dur, type, vol, cutoff) {
+    const o = c.createOscillator(), f = c.createBiquadFilter(), v = c.createGain();
+    o.type = type; o.frequency.value = freq; o.detune.value = (Math.random() - .5) * 8;
+    f.type = "lowpass"; f.frequency.value = cutoff;
+    const a = Math.min(2.5, dur / 3);
+    v.gain.setValueAtTime(0, t);
+    v.gain.linearRampToValueAtTime(vol, t + a);
+    v.gain.setValueAtTime(vol, t + dur - a);
+    v.gain.linearRampToValueAtTime(0, t + dur);
+    o.connect(f).connect(v); v.connect(out); v.connect(wet);
+    o.start(t); o.stop(t + dur + .1);
+  }
+
+  function bell(c, freq, t) {
+    const o = c.createOscillator(), v = c.createGain();
+    o.type = "sine"; o.frequency.value = freq;
+    v.gain.setValueAtTime(0, t);
+    v.gain.linearRampToValueAtTime(.035, t + .02);
+    v.gain.exponentialRampToValueAtTime(.0001, t + 3.2);
+    o.connect(v); v.connect(out); v.connect(wet);
+    o.start(t); o.stop(t + 3.3);
+  }
+
+  function tick() {
+    const c = actx;
+    while (next < c.currentTime + 1) {
+      const notes = CHORDS[chord];
+      notes.forEach(m => voice(c, hz(m), next, BAR + 2.5, "triangle", .028, 900));
+      voice(c, hz(notes[0] - 12), next, BAR + 2.5, "sine", .05, 400);
+      bellAt = next + 1.5;
+      chord = (chord + 1) % CHORDS.length;
+      next += BAR;
+    }
+    while (bellAt < c.currentTime + 1 && bellAt < next) {
+      if (Math.random() < .55) bell(c, hz(PENTA[Math.floor(Math.random() * PENTA.length)]), bellAt);
+      bellAt += 1.6 + Math.random() * 2.2;
+    }
+  }
+
+  return {
+    start() {
+      if (on) return;
+      try {
+        const c = audio();
+        if (!out) setup(c);
+        on = true;
+        next = c.currentTime + .1; bellAt = next + 1.5;
+        out.gain.cancelScheduledValues(c.currentTime);
+        out.gain.setValueAtTime(out.gain.value, c.currentTime);
+        out.gain.linearRampToValueAtTime(.9, c.currentTime + 3);
+        tick(); timer = setInterval(tick, 400);
+      } catch (e) { on = false; }
+    },
+    stop() {
+      if (!on) return;
+      on = false; clearInterval(timer);
+      const c = actx;
+      out.gain.cancelScheduledValues(c.currentTime);
+      out.gain.setValueAtTime(out.gain.value, c.currentTime);
+      out.gain.linearRampToValueAtTime(0, c.currentTime + 1.5);
+    },
+    get on() { return on; },
+  };
+})();
+
 const sndMove = () => tone(660, .05);
 const sndPlace = () => tone(880, .08);
 const sndError = () => { tone(180, .18, "sawtooth"); };
@@ -117,7 +213,6 @@ function renderHome() {
   const total = LEVELS.reduce((a, _, l) => a + solvedCount(l), 0);
   const all = LEVELS.reduce((a, _, l) => a + CASES[l].length, 0);
   $("total").textContent = `${total} von ${all} Fällen gelöst`;
-  $("homeSound").textContent = "Ton: " + (store.sound ? "an" : "aus");
   // Deko: der erste Fall, gelöst
   const c = caseObj(0, 0);
   const hb = $("heroBoard");
@@ -346,6 +441,26 @@ function rulesDialog(page = 0) {
   dialog(t, `<p class="rules">${esc(body)}</p><div class="dots">${dots}</div>`, btns);
 }
 
+function settingsDialog() {
+  const seg = (key, opts, cur) => `<div class="seg" role="group">${opts.map(([v, t]) =>
+    `<button data-set="${key}" data-v="${v}" class="${String(v) === String(cur) ? "on" : ""}" aria-pressed="${String(v) === String(cur)}">${t}</button>`).join("")}</div>`;
+  const body = `<div class="settings">
+    <h3>Schrift</h3>${seg("font", FONTS.map((f, k) => [k, f[0]]), store.font | 0)}
+    <h3>Konzentrationsmusik</h3>${seg("music", [[1, "An"], [0, "Aus"]], store.music ? 1 : 0)}
+    <p class="note">Ruhige Klänge, die das Spiel selbst erzeugt. Auf dem iPhone muss der Stummschalter aus sein.</p>
+    <h3>Töne beim Setzen</h3>${seg("sound", [[1, "An"], [0, "Aus"]], store.sound ? 1 : 0)}
+  </div>`;
+  dialog("Einstellungen", body, [["Fertig", "primary", closeDialog]]);
+  $("dlgBody").onclick = e => {
+    const b = e.target.closest("button[data-set]"); if (!b) return;
+    const v = +b.dataset.v;
+    if (b.dataset.set === "font") setFont(v);
+    if (b.dataset.set === "music") { store.music = !!v; save(); store.music ? Music.start() : Music.stop(); }
+    if (b.dataset.set === "sound") { store.sound = !!v; save(); sndMove(); }
+    settingsDialog();
+  };
+}
+
 function setMode(m) {
   mode = m;
   $("modePlace").classList.toggle("on", m === "place");
@@ -356,10 +471,9 @@ function setMode(m) {
 function bind() {
   $("levels").onclick = e => { const b = e.target.closest(".lvl"); if (b) { sndMove(); renderCases(+b.dataset.l); } };
   $("homeRules").onclick = () => rulesDialog(0);
-  $("homeFont").onclick = nextFont;
-  $("btnFont").onclick = nextFont;
+  $("homeSettings").onclick = settingsDialog;
+  $("btnSettings").onclick = settingsDialog;
   $("btnRules").onclick = () => rulesDialog(0);
-  $("homeSound").onclick = () => { store.sound = !store.sound; save(); renderHome(); sndMove(); };
   $("casesBack").onclick = () => renderHome();
   $("casePages").onclick = e => { const b = e.target.closest("button"); if (b) { sndMove(); renderCases(store.level, +b.dataset.pg); } };
   $("caseGrid").onclick = e => {
@@ -402,6 +516,15 @@ function bind() {
     if ($("play").hidden || !g) return;
     const k = parseInt(e.key, 10);
     if (k >= 1 && k <= g.c.n) selectPerson(k - 1);
+  });
+
+  const kick = () => { if (store.music && !Music.on) Music.start(); };
+  addEventListener("pointerdown", kick, { capture: true });
+  addEventListener("keydown", kick, { capture: true });
+  document.addEventListener("visibilitychange", () => {
+    if (!actx) return;
+    if (document.hidden) actx.suspend().catch(() => {});
+    else actx.resume().catch(() => {});
   });
 
   let rt = 0;
