@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Uebernimmt Faelle und Grafiken aus der GBA-Fassung (krimi-gba) fuer die Web-App.
+"""Uebernimmt Faelle und Grafiken fuer die Web-App (Grafiken aus krimi-gba, Faelle aus tools/cases_web.rs).
 
   * cases.json: je Stufe eine Liste von Faellen
       [id, n, cells, win, rooms, names, sol, murderer, clues]
@@ -21,7 +21,11 @@ CASE_RE = re.compile(r'Case\{id:(\d+),n:(\d+),cells:\[([^\]]*)\],win:\[([^\]]*)\
 
 
 def cases():
-    src = open(os.path.join(GBA, 'src', 'cases.rs')).read()
+    # Die Web-Fassung hat mehr Faelle (tools/cases_web.rs, erzeugt mit
+    # CASES_PER_LEVEL=1800 python3 ../krimi-gba/tools/gen_cases.py tools/cases_web.rs);
+    # ohne diese Datei werden die Faelle der GBA-Fassung genommen.
+    web = os.path.join(HERE, 'cases_web.rs')
+    src = open(web if os.path.exists(web) else os.path.join(GBA, 'src', 'cases.rs')).read()
     body = src.split('pub static CASES')[1]
     levels = []
     for block in body.split('\n    [\n')[1:]:

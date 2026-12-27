@@ -43,6 +43,11 @@ img{image-rendering:pixelated}
 .bar-title span{color:var(--mute);font-size:14px}
 
 /* Fallübersicht */
+.pages{display:flex;gap:6px;padding:14px 0 2px;overflow-x:auto;scrollbar-width:thin}
+.pages button{flex:none;min-height:40px;padding:6px 12px;border-radius:20px;border:2px solid var(--line);background:transparent;cursor:pointer;font-weight:700;font-size:14px;color:var(--mute)}
+.pages button.on{background:var(--gold);border-color:var(--gold);color:#2a1d05}
+.pages button.full{border-color:var(--green);color:var(--green)}
+.pages button.on.full{color:#2a1d05}
 .case-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(54px,1fr));gap:8px;padding-top:16px}
 .case{position:relative;aspect-ratio:1;border-radius:10px;border:2px solid var(--line);background:var(--bg2);font-weight:700;font-size:17px;cursor:pointer}
 .case.done{background:var(--green);border-color:#2c8a48;color:#0d2a16}
@@ -69,7 +74,7 @@ img{image-rendering:pixelated}
 .cell.wb{border-bottom:4px solid var(--wall)}
 .cell.er{border-right:0}.cell.eb{border-bottom:0}
 .cell>img{position:absolute;width:72%;height:72%;pointer-events:none}
-.cell .x{width:56%;height:56%}
+.cell .x{width:56%;height:56%;z-index:1;filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff)}
 .cell.hit{animation:hit .25s}
 @keyframes hit{50%{transform:translateX(3px)}}
 .win{position:absolute;background:var(--glass);border:2px solid #eee8dc;border-radius:2px}

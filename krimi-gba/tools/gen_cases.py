@@ -11,12 +11,52 @@ Regeln:
 Jeder Fall hat genau eine Loesung. Innerhalb einer Stufe sind die Faelle nach Schwierigkeit
 aufsteigend sortiert.
 """
+import ctypes
+import os
 import random
 import re
+import subprocess
 import sys
 from multiprocessing import Pool
 
-CASES_PER_LEVEL = 300
+CASES_PER_LEVEL = int(os.environ.get("CASES_PER_LEVEL", "300"))
+
+# ------------------------------------------------------------------ schneller Loeser (C, optional)
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_PURE_PYTHON = False
+
+
+def _load_fast():
+    """Laedt tools/fastsolve.c als Bibliothek (wird bei Bedarf mit gcc uebersetzt).
+    Ohne C-Compiler laeuft der langsamere Python-Loeser mit gleichem Ergebnis."""
+    src, lib = os.path.join(_HERE, "fastsolve.c"), os.path.join(_HERE, "fastsolve.so")
+    try:
+        if not os.path.exists(lib) or os.path.getmtime(lib) < os.path.getmtime(src):
+            subprocess.run(["gcc", "-O2", "-shared", "-fPIC", "-o", lib, src], check=True)
+        f = ctypes.CDLL(lib).solve
+        f.restype = ctypes.c_int
+        return f
+    except Exception:
+        return None
+
+
+_FAST = _load_fast()
+
+
+def _fast_solve(n, room, cand, order, clues, victim, limit, prune):
+    IA = lambda v: (ctypes.c_int * max(1, len(v)))(*v)
+    flat = [i for cs in cand for i in cs]
+    alone = [int(any(t == C_ALONE for t, _ in clues[p])) for p in range(n)]
+    withm = [0] * (n * n)
+    for p in range(n):
+        for t, a in clues[p]:
+            if t == C_WITH:
+                withm[p * n + a] = 1
+    nodes = ctypes.c_longlong(0)
+    cnt = _FAST(n, IA(flat), IA([len(c) for c in cand]), IA(order), IA(room), max(room) + 1,
+                IA(alone), IA(withm), victim, limit, int(prune), ctypes.byref(nodes))
+    return cnt, nodes.value
+
 NLEVELS = 4
 MAXN = 7          # groesstes Raster (Experte)
 MAXROOMS = 6
@@ -113,6 +153,8 @@ class Board:
                 return 0, 0
             cand.append(cs)
         order = sorted(range(n), key=lambda p: len(cand[p]))
+        if _FAST is not None and not _PURE_PYTHON:
+            return _fast_solve(n, room, cand, order, clues, victim, limit, prune)
         pos = [None] * n
         used_r, used_c = [False] * n, [False] * n
         res = [0, 0]

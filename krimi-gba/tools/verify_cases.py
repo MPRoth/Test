@@ -2,14 +2,21 @@
 """Prueft alle Faelle unabhaengig vom Generator: genau eine Loesung, richtiger Taeter,
 das Opfer hat keine eigenen Hinweise (nur: allein mit dem Taeter im Raum),
 kein Hinweis nennt das Opfer, und jede Fallnummer (id) kommt je Stufe nur einmal vor."""
-import re, itertools, os
-src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'cases.rs')).read()
+import re, itertools, os, sys
+# Aufruf: verify_cases.py [Datei] (Standard: src/cases.rs der GBA-Fassung)
+path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'cases.rs')
+src = open(path).read()
+# Stufe je Fall aus den Bloecken der Datei
+blocks = src.split('pub static CASES')[1].split('\n    [\n')[1:]
+level_of = []
+for l, blk in enumerate(blocks):
+    level_of += [l] * blk.count('Case{')
 pat = re.compile(r'Case\{(?:id:(?P<id>\d+),)?n:(\d+),cells:\[([^\]]*)\],win:\[([^\]]*)\],rooms:\[([^\]]*)\],names:\[([^\]]*)\],sol:\[([^\]]*)\],murderer:(\d+),clues:\[(.*?)\]\}')
 L = lambda s: [int(v) for v in s.split(',')]
 bad = 0; total = 0; ids = set()
 for m in pat.finditer(src):
     total += 1
-    lvl = (total - 1) // 300
+    lvl = level_of[total - 1]
     if m.group('id') is not None:
         key = (lvl, int(m.group('id')))
         if key in ids: print(total, 'doppelte id'); bad += 1

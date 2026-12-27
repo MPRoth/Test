@@ -111,15 +111,30 @@ function renderHome() {
   show("home");
 }
 
-function renderCases(lvl) {
+const PER_PAGE = 100;
+let casePage = 0;
+
+function renderCases(lvl, page) {
   store.level = lvl; save();
-  const next = firstUnsolved(lvl);
+  const next = firstUnsolved(lvl), total = CASES[lvl].length;
+  const pages = Math.ceil(total / PER_PAGE);
+  casePage = page ?? Math.floor(next / PER_PAGE);
   $("casesTitle").textContent = LEVELS[lvl][0];
-  $("casesCount").textContent = `${solvedCount(lvl)} von ${CASES[lvl].length} gelöst`;
-  $("caseGrid").innerHTML = CASES[lvl].map((_, i) =>
-    `<button class="case${isSolved(lvl, i) ? " done" : ""}${i === next ? " next" : ""}" data-i="${i}" aria-label="Fall ${i + 1}${isSolved(lvl, i) ? ", gelöst" : ""}">${i + 1}</button>`).join("");
+  $("casesCount").textContent = `${solvedCount(lvl)} von ${total} gelöst`;
+  $("casePages").innerHTML = [...Array(pages).keys()].map(k => {
+    const a = k * PER_PAGE, b = Math.min(total, a + PER_PAGE);
+    let full = true;
+    for (let i = a; i < b && full; i++) full = isSolved(lvl, i);
+    return `<button role="tab" class="${k === casePage ? "on" : ""}${full ? " full" : ""}" data-pg="${k}" aria-selected="${k === casePage}">${a + 1}–${b}</button>`;
+  }).join("");
+  const from = casePage * PER_PAGE;
+  $("caseGrid").innerHTML = CASES[lvl].slice(from, from + PER_PAGE).map((_, k) => {
+    const i = from + k, done = isSolved(lvl, i);
+    return `<button class="case${done ? " done" : ""}${i === next ? " next" : ""}" data-i="${i}" aria-label="Fall ${i + 1}${done ? ", gelöst" : ""}">${i + 1}</button>`;
+  }).join("");
   show("cases");
-  const el = $("caseGrid").children[next];
+  $("casePages").querySelector(".on")?.scrollIntoView({ inline: "center", block: "nearest" });
+  const el = next >= from && next < from + PER_PAGE ? $("caseGrid").children[next - from] : null;
   if (el) { el.scrollIntoView({ block: "center" }); el.focus({ preventScroll: true }); }
 }
 
@@ -171,9 +186,10 @@ function drawBoard(el, c, st, cs, deco) {
     if (!deco && i === lastCell) cls.push("last");
     let inner = "";
     const o = objOf(c, i);
+    // Möbel zuerst, Kreuze darüber (sonst verdecken Stuhl, Bett und Teppich das Kreuz)
+    if (o) inner += `<img src="img/${OBJ_IMG[o]}.png" alt="">`;
     if (p < 0 && st.marks[i]) inner += `<img class="x" src="img/xmark.png" alt="">`;
     else if (!deco && p < 0 && occupiable(c, i) && crossed(st, n, i)) inner += `<img class="x" src="img/xauto.png" alt="">`;
-    if (o) inner += `<img src="img/${OBJ_IMG[o]}.png" alt="">`;
     if (p >= 0) inner += `<span class="tok"><img src="${personImg(c, p)}" alt=""><b>${esc(pname(c, p)[0])}</b></span>`;
     const label = `${ROOM_NAMES[c.rooms[rm]]}, Zeile ${r + 1}, Spalte ${col + 1}` + (o ? ", " + OBJ_DAT[o].replace(/^einer? /, "") : "") + (p >= 0 ? ", " + pname(c, p) : "");
     h += `<div class="${cls.join(" ")}" data-i="${i}" style="background-image:url(img/floor${c.rooms[rm]}.png)" role="${deco ? "presentation" : "button"}" aria-label="${esc(label)}">${inner}</div>`;
@@ -328,11 +344,12 @@ function bind() {
   $("btnRules").onclick = () => rulesDialog(0);
   $("homeSound").onclick = () => { store.sound = !store.sound; save(); renderHome(); sndMove(); };
   $("casesBack").onclick = () => renderHome();
+  $("casePages").onclick = e => { const b = e.target.closest("button"); if (b) { sndMove(); renderCases(store.level, +b.dataset.pg); } };
   $("caseGrid").onclick = e => {
     const b = e.target.closest(".case"); if (!b) return;
     sndPlace(); startCase(store.level, +b.dataset.i, store.cur);
   };
-  $("playBack").onclick = () => { const l = g.lvl; save(); renderCases(l); };
+  $("playBack").onclick = () => { const l = g.lvl; save(); renderCases(l, Math.floor(g.idx / PER_PAGE)); };
   $("btnHint").onclick = hint;
   $("btnRestart").onclick = () => dialog("Fall neu beginnen?", "<p>Alle gesetzten Personen und Kreuze werden entfernt.</p>", [
     ["Abbrechen", "", closeDialog],
@@ -380,8 +397,26 @@ async function start(hot) {
   if (hot && hot.store) store = Object.assign(store, hot.store);
   bind();
   try {
+    // mit Fortschrittsanzeige laden (die Datei ist gut 1 MB groß)
     const res = await fetch("cases.json");
-    CASES = await res.json();
+    const reader = res.body?.getReader?.();
+    let text;
+    if (reader) {
+      const parts = [];
+      let got = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        parts.push(value); got += value.length;
+        $("loading").textContent = `Fälle werden geladen … ${(got / 1048576).toFixed(1)} MB`;
+      }
+      const all = new Uint8Array(got);
+      let o = 0;
+      for (const p of parts) { all.set(p, o); o += p.length; }
+      text = new TextDecoder().decode(all);
+    } else text = await res.text();
+    CASES = JSON.parse(text);
+    $("loading").hidden = true;
   } catch (e) {
     document.body.innerHTML = '<p style="padding:24px">Die Fälle konnten nicht geladen werden. Bitte die Seite neu laden.</p>';
     return;
