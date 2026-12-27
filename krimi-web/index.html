@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Krimi-Raster</title>
+<meta name="claude:search" content="Krimi-Raster ist ein Logik-Krimi für Touch: Man setzt Verdächtige und Opfer so in einen Grundriss, dass alle Hinweise stimmen und in jeder Zeile und Spalte genau eine Person steht. 1200 Fälle in vier Stufen, Pixel-Grafik auf dunkelblauem Grund. Ein Rätselspiel wie Sudoku mit Mordfall, auch Murder-Mystery-Puzzle.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c203c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Krimi-Raster">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="icon" href="img/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Pixelify+Sans:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Startbildschirm -->
+<section id="home" class="screen">
+  <header class="hero">
+    <h1>Krimi-Raster</h1>
+    <p class="sub">Ein Logik-Krimi. Wer stand wo – und wer war es?</p>
+    <div id="heroBoard" class="board hero-board" aria-hidden="true"></div>
+  </header>
+  <div class="wrap">
+    <h2>Schwierigkeit wählen</h2>
+    <div id="levels" class="levels"></div>
+    <p class="total" id="total"></p>
+    <div class="row">
+      <button class="btn ghost" id="homeRules">Regeln</button>
+      <button class="btn ghost" id="homeSound">Ton: an</button>
+    </div>
+  </div>
+</section>
+
+<!-- Fallübersicht -->
+<section id="cases" class="screen" hidden>
+  <header class="bar">
+    <button class="btn icon" id="casesBack" aria-label="Zurück">‹</button>
+    <div class="bar-title"><strong id="casesTitle"></strong><span id="casesCount"></span></div>
+  </header>
+  <div class="wrap">
+    <div id="caseGrid" class="case-grid"></div>
+  </div>
+</section>
+
+<!-- Spiel -->
+<section id="play" class="screen" hidden>
+  <header class="bar">
+    <button class="btn icon" id="playBack" aria-label="Zur Fallübersicht">‹</button>
+    <div class="bar-title"><strong id="playTitle"></strong><span id="playLevel"></span></div>
+    <button class="btn small" id="btnHint">Tipp</button>
+    <button class="btn small" id="btnRestart">Neu</button>
+    <button class="btn small" id="btnRules" aria-label="Regeln">?</button>
+  </header>
+  <div class="game">
+    <div class="board-col">
+      <div id="board" class="board"></div>
+      <div id="rooms" class="rooms"></div>
+    </div>
+    <div class="panel">
+      <p id="status" class="status"></p>
+      <div id="people" class="people"></div>
+      <div class="clues">
+        <h3 id="selName"></h3>
+        <ul id="selClues"></ul>
+      </div>
+      <div class="mode" role="group" aria-label="Werkzeug">
+        <button id="modePlace" class="on">Person setzen</button>
+        <button id="modeMark">Kreuz setzen</button>
+      </div>
+      <p class="tip">Tippe ein Feld, um die gewählte Person zu setzen. Eine gesetzte Person nimmst du mit einem Tipp wieder auf. Langes Drücken setzt ein Kreuz.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Dialog -->
+<div id="dlg" class="dlg" hidden>
+  <div class="dlg-box" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <h2 id="dlgTitle"></h2>
+    <div id="dlgBody"></div>
+    <div id="dlgBtns" class="row"></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
