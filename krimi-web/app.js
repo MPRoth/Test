@@ -22,7 +22,21 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 let CASES = null;
-let store = { solved: [[], [], [], []], sound: true, level: 0, cur: null };
+let store = { solved: [[], [], [], []], sound: true, level: 0, cur: null, font: 0 };
+const FONTS = [["Normal", "100%"], ["Groß", "118%"], ["Sehr groß", "136%"]];
+function applyFont() {
+  const f = FONTS[store.font] ? store.font : 0;
+  document.documentElement.style.setProperty("--fs", FONTS[f][1]);
+  document.documentElement.style.setProperty("--fsn", parseInt(FONTS[f][1], 10) / 100);
+  $("homeFont").textContent = "Schrift: " + FONTS[f][0];
+  $("btnFont").setAttribute("aria-label", "Schriftgröße: " + FONTS[f][0] + " (ändern)");
+}
+function nextFont() {
+  store.font = ((store.font | 0) + 1) % FONTS.length;
+  applyFont(); save(); sndMove();
+  if (g && !$("play").hidden) renderPlay();
+  else if (!$("home").hidden) renderHome();
+}
 let g = null;          // laufender Fall
 let mode = "place";    // place | mark
 let lastCell = -1;
@@ -211,7 +225,8 @@ function drawBoard(el, c, st, cs, deco) {
 function boardSize(n) {
   const w = innerWidth, h = innerHeight, bar = 62;
   const land = w >= 700 && w > h;
-  const avail = land ? Math.min(h - bar - 70, w - 440) : Math.min(w - 24, (h - bar) * .58, 640);
+  const fs = [1, 1.18, 1.36][store.font | 0] || 1;
+  const avail = land ? Math.min(h - bar * fs - 70 * fs, w - 440 * fs) : Math.min(w - 24, (h - bar * fs) * .58, 640);
   return Math.max(30, Math.floor(avail / (n + .44)));
 }
 
@@ -341,6 +356,8 @@ function setMode(m) {
 function bind() {
   $("levels").onclick = e => { const b = e.target.closest(".lvl"); if (b) { sndMove(); renderCases(+b.dataset.l); } };
   $("homeRules").onclick = () => rulesDialog(0);
+  $("homeFont").onclick = nextFont;
+  $("btnFont").onclick = nextFont;
   $("btnRules").onclick = () => rulesDialog(0);
   $("homeSound").onclick = () => { store.sound = !store.sound; save(); renderHome(); sndMove(); };
   $("casesBack").onclick = () => renderHome();
@@ -395,6 +412,7 @@ function bind() {
 async function start(hot) {
   load();
   if (hot && hot.store) store = Object.assign(store, hot.store);
+  applyFont();
   bind();
   try {
     // mit Fortschrittsanzeige laden (die Datei ist gut 1 MB groß)

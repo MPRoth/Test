@@ -18,6 +18,7 @@ dieselben Regeln und Pixel-Grafiken, aber zum Antippen statt mit Steuerkreuz.
 - Graue Kreuze zeigen automatisch Zeile und Spalte gesetzter Personen; doppelte Zeilen oder Spalten werden rot markiert.
 - Sind alle Personen gesetzt, prüft das Spiel sofort.
 - Unter dem Grundriss steht, welcher Boden zu welchem Raum gehört.
+- **Schriftgröße:** Normal, Groß oder Sehr groß – über „Schrift“ auf dem Startbildschirm oder „Aa“ im Spiel.
 - Mit Tastatur: Zahlentasten 1–7 wählen eine Person.
 
 ## GitHub Pages einschalten (einmalig)
